@@ -1,0 +1,2751 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aplikasi Laporan Guru Wali</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    /* Ukuran Kertas F4 / Folio: 215mm x 330mm */
+    .f4-page {
+      width: 215mm;
+      min-height: 330mm;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 14mm 16mm;
+      margin: 0 auto 24px auto;
+      box-shadow: 0 12px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+      border: 2.5px solid #94a3b8;
+      border-radius: 6px;
+      position: relative;
+      box-sizing: border-box;
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .f4-page.f4-cover-page {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .f4-page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+      margin-bottom: 0;
+    }
+
+    .f4-preview-wrapper {
+      overflow-x: auto;
+      padding-bottom: 16px;
+    }
+
+    @media screen and (max-width: 820px) {
+      .f4-page {
+        width: 100%;
+        min-height: auto;
+        padding: 16px;
+        margin-bottom: 16px;
+      }
+      .f4-page.f4-cover-page {
+        padding: 0;
+      }
+    }
+
+    @media print {
+      @page {
+        size: 215mm 330mm;
+        margin: 0;
+      }
+
+      html, body {
+        width: 215mm;
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #tab-preview {
+        display: block !important;
+      }
+
+      .f4-preview-wrapper {
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+
+      .f4-page {
+        width: 215mm !important;
+        min-height: 330mm !important;
+        height: 330mm !important;
+        margin: 0 !important;
+        padding: 13mm 15mm !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        overflow: hidden !important;
+      }
+
+      .f4-page.f4-cover-page {
+        padding: 0 !important;
+      }
+
+      .f4-page.f4-doc-collage-page {
+        padding: 8mm 10mm !important;
+      }
+
+      .f4-page:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+      }
+    }
+
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+      line-height: 1.35;
+    }
+
+    .doc-table th,
+    .doc-table td {
+      border: 1.5px solid #1e293b;
+      padding: 5px 7px;
+      vertical-align: top;
+    }
+
+    .doc-table th {
+      background-color: #f1f5f9;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .doc-table-sm th,
+    .doc-table-sm td {
+      padding: 4px 6px;
+      font-size: 9.5pt;
+      line-height: 1.28;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Notifikasi -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Modal Konfirmasi Kustom (Pengganti confirm) -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border-2 border-slate-300 max-w-md w-full p-6">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center font-bold text-lg">!</div>
+        <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Konfirmasi Tindakan</h3>
+      </div>
+      <p id="confirm-message" class="text-sm text-slate-600 mb-6 leading-relaxed"></p>
+      <div class="flex justify-end gap-2.5">
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header Utama Aplikasi -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b-2 border-slate-300 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-teal-500 text-white flex items-center justify-center shadow-md shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-tight">Aplikasi Laporan Guru Wali</h1>
+          <p class="text-xs text-slate-500">Pendampingan Akademik, Karakter, Kompetensi Sosial-Emosional &amp; Potensi Murid (F4)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="switchTab('preview')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          <span>Pratinjau &amp; Cetak F4</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Ringkasan Statistik Dashboard -->
+  <section class="no-print max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl p-4 border-2 border-slate-300 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500">Murid Dampingan</p>
+          <p id="stat-students" class="text-2xl font-extrabold text-slate-900 mt-0.5">20</p>
+          <p class="text-[11px] text-indigo-600 font-medium mt-0.5">Lampiran A (Identitas)</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border-2 border-slate-300 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500">Lembar Perkembangan</p>
+          <p id="stat-notes" class="text-2xl font-extrabold text-slate-900 mt-0.5">18</p>
+          <p class="text-[11px] text-emerald-600 font-medium mt-0.5">Lampiran B (5 Aspek)</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border-2 border-slate-300 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500">Rekap Pertemuan</p>
+          <p id="stat-meetings" class="text-2xl font-extrabold text-slate-900 mt-0.5">8</p>
+          <p class="text-[11px] text-violet-600 font-medium mt-0.5">Lampiran C (Sesi)</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border-2 border-slate-300 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-500">Foto Dokumentasi</p>
+          <p id="stat-docs" class="text-2xl font-extrabold text-slate-900 mt-0.5">6</p>
+          <p class="text-[11px] text-amber-600 font-medium mt-0.5">Lampiran Foto F4</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Navigasi Tab -->
+  <nav class="no-print max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+    <div class="bg-white p-1.5 rounded-2xl border-2 border-slate-300 shadow-sm flex gap-1.5 overflow-x-auto">
+      <button data-tab="profil" onclick="switchTab('profil')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-sm">
+        1. Profil &amp; SOP
+      </button>
+      <button data-tab="lampiran-a" onclick="switchTab('lampiran-a')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100">
+        2. Lampiran A (Identitas Murid)
+      </button>
+      <button data-tab="lampiran-b" onclick="switchTab('lampiran-b')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100">
+        3. Lampiran B (Catatan Perkembangan)
+      </button>
+      <button data-tab="lampiran-c" onclick="switchTab('lampiran-c')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100">
+        4. Lampiran C (Rekap Pertemuan)
+      </button>
+      <button data-tab="lampiran-d" onclick="switchTab('lampiran-d')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100">
+        5. Lampiran D (Pelaporan Semester)
+      </button>
+      <button data-tab="dokumentasi" onclick="switchTab('dokumentasi')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100">
+        6. Dokumentasi Foto
+      </button>
+      <button data-tab="preview" onclick="switchTab('preview')" class="tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100">
+        7. Pratinjau &amp; Cetak F4
+      </button>
+    </div>
+  </nav>
+
+  <!-- Konten Utama -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+
+    <!-- TAB 1: PROFIL GURU WALI, UPLOAD COVER & SOP -->
+    <div id="tab-profil" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Identitas Guru & Satuan Pendidikan -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+          <div class="flex items-center justify-between border-b-2 border-slate-200 pb-4 mb-5">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Identitas Guru Wali &amp; Satuan Pendidikan</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Perubahan otomatis tersimpan dan tercermin pada seluruh lembar laporan.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">Auto-Save</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Satuan Pendidikan</label>
+              <input type="text" id="prof-schoolName" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Jenjang</label>
+              <input type="text" id="prof-level" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran</label>
+              <input type="text" id="prof-academicYear" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Semester</label>
+              <select id="prof-semester" onchange="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white">
+                <option value="Ganjil">Ganjil</option>
+                <option value="Genap">Genap</option>
+                <option value="Ganjil / Genap">Ganjil / Genap</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Guru Wali</label>
+              <input type="text" id="prof-teacherName" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">NIP Guru Wali</label>
+              <input type="text" id="prof-nip" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Kelas Dampingan Utama</label>
+              <input type="text" id="prof-targetClass" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Pengesahan Laporan</label>
+              <input type="text" id="prof-reportDate" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kepala Sekolah (Opsional)</label>
+              <input type="text" id="prof-headmasterName" placeholder="Kosongkan jika hanya tanda tangan Guru Wali" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">NIP Kepala Sekolah (Opsional)</label>
+              <input type="text" id="prof-headmasterNip" placeholder="NIP Kepala Sekolah" oninput="handleProfileChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Menu Upload Cover Laporan (PDF / JPG / BMP) -->
+        <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between border-b-2 border-slate-200 pb-4 mb-4">
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Upload Cover Laporan</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Format didukung: <strong>PDF, JPG, BMP</strong></p>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200">Halaman 1</span>
+            </div>
+
+            <div id="cover-dropzone" class="border-2 border-dashed border-slate-400 hover:border-indigo-600 bg-slate-50/70 rounded-2xl p-5 text-center cursor-pointer transition">
+              <input type="file" id="cover-file-input" accept=".pdf,.jpg,.jpeg,.bmp,application/pdf,image/jpeg,image/bmp" class="hidden" />
+              <div class="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-600 mx-auto flex items-center justify-center mb-2.5">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+              <p class="text-xs font-bold text-slate-800">Klik atau seret file Cover ke sini</p>
+              <p class="text-[11px] text-slate-500 mt-1">PDF (halaman 1), JPG, atau BMP</p>
+            </div>
+
+            <!-- Pratinjau Cover Terunggah -->
+            <div id="cover-preview-box" class="mt-4 hidden">
+              <div class="relative rounded-xl overflow-hidden border-2 border-slate-300 bg-slate-100 aspect-[215/330] max-h-56 mx-auto shadow-sm flex items-center justify-center">
+                <img id="cover-preview-img" src="" alt="Pratinjau Cover" class="w-full h-full object-contain hidden" />
+                <div id="cover-pdf-badge" class="hidden text-center p-4">
+                  <p class="text-xs font-extrabold text-indigo-700 bg-indigo-100 px-3 py-1 rounded-full inline-block mb-2">DOKUMEN PDF</p>
+                  <p id="cover-pdf-name" class="text-xs font-semibold text-slate-700 break-all"></p>
+                </div>
+              </div>
+              <div class="mt-2.5 flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border-2 border-slate-300">
+                <span id="cover-filename-label" class="text-[11px] font-semibold text-slate-700 truncate">cover.pdf</span>
+                <button type="button" onclick="removeCoverImage()" class="text-[11px] font-bold text-rose-600 hover:text-rose-700 shrink-0">Hapus Cover</button>
+              </div>
+            </div>
+            <p id="cover-empty-hint" class="text-[11px] text-slate-400 mt-3 text-center">File cover yang diunggah akan tampil pada Halaman 1 Pratinjau &amp; Cetak F4.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bab I - VIII SOP -->
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b-2 border-slate-200 pb-4 mb-5">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Bab I – VIII: Dasar Hukum &amp; Prosedur Pelaksanaan (SOP)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Terisi otomatis sesuai isi standar laporan dan dapat disesuaikan bila diperlukan.</p>
+          </div>
+          <button type="button" onclick="restoreDefaultSOP()" class="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+            Isi Ulang Otomatis Sesuai Laporan
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">I. Dasar Hukum</label>
+            <textarea id="sop-legalBasis" rows="4" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">II. Pengertian</label>
+            <textarea id="sop-definition" rows="4" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">III. Tujuan</label>
+            <textarea id="sop-objectives" rows="4" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">IV. Ruang Lingkup Tugas</label>
+            <textarea id="sop-scope" rows="4" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">V.1 Penunjukan Guru Wali</label>
+            <textarea id="sop-appointment" rows="3" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">VI. Evaluasi dan Pelaporan</label>
+            <textarea id="sop-evaluation" rows="3" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">VII. Ekuivalensi Beban Kerja</label>
+            <textarea id="sop-workloadEquivalence" rows="2" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">VIII. Penutup</label>
+            <textarea id="sop-closing" rows="2" oninput="handleSOPChange()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-300 bg-white text-xs sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"></textarea>
+          </div>
+        </div>
+
+        <!-- Tabel V.2 Pelaksanaan Tugas -->
+        <div class="mt-6">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+            <div>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">V.2 Tabel Pelaksanaan Tugas Guru Wali</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">Edit langsung pada tabel atau unggah daftar pelaksanaan tugas dari file Excel (.xlsx, .xls, .csv).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="downloadTemplateJadwalSOP()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>Template Excel (.xlsx)</span>
+              </button>
+              <button type="button" onclick="document.getElementById('excel-input-jadwal').click()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                <span>Upload Excel Tugas</span>
+              </button>
+              <input type="file" id="excel-input-jadwal" accept=".xlsx,.xls,.csv" class="hidden" />
+            </div>
+          </div>
+
+          <div id="dropzone-jadwal" class="mb-3 border-2 border-dashed border-slate-400 hover:border-indigo-600 bg-slate-50/70 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 cursor-pointer transition">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+              </div>
+              <p class="text-xs text-slate-600">Seret file Excel ke area ini atau klik untuk mengunggah (Kolom: <code class="text-indigo-700 font-semibold">NO, KEGIATAN, PENJELASAN, WAKTU PELAKSANAAN</code>).</p>
+            </div>
+            <select id="import-mode-jadwal" onclick="event.stopPropagation()" class="px-2.5 py-1.5 rounded-lg border-2 border-slate-300 bg-white text-[11px] font-semibold text-slate-700 outline-none">
+              <option value="replace">Ganti Seluruh Tabel</option>
+              <option value="append">Tambahkan ke Tabel</option>
+            </select>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border-2 border-slate-300 bg-white">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead class="bg-slate-100 text-slate-700 font-bold border-b-2 border-slate-300">
+                <tr>
+                  <th class="p-3 w-12 text-center">No</th>
+                  <th class="p-3">Kegiatan</th>
+                  <th class="p-3">Penjelasan</th>
+                  <th class="p-3 w-48">Waktu Pelaksanaan</th>
+                </tr>
+              </thead>
+              <tbody id="sop-schedules-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: LAMPIRAN A — UPLOAD EXCEL IDENTITAS MURID DAMPINGAN -->
+    <div id="tab-lampiran-a" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b-2 border-slate-200 pb-5 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-indigo-100 text-indigo-700 mb-1">LAMPIRAN A</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Daftar Identitas Murid Dampingan</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah file Excel (.xlsx, .xls, .csv) atau Respon Google Form untuk memperbarui daftar identitas murid.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="downloadTemplateLampiranA()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Download Template Excel (.xlsx)</span>
+            </button>
+            <button type="button" onclick="document.getElementById('excel-input-a').click()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>Upload File Excel</span>
+            </button>
+            <input type="file" id="excel-input-a" accept=".xlsx,.xls,.csv" class="hidden" />
+          </div>
+        </div>
+
+        <!-- Dropzone Upload Excel Lampiran A -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <div id="dropzone-a" class="lg:col-span-2 border-2 border-dashed border-indigo-400 hover:border-indigo-600 bg-indigo-50/40 rounded-2xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-2.5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Seret &amp; lepas file Excel Identitas Murid ke sini</p>
+            <p class="text-xs text-slate-500 mt-1">Mendukung kolom: <code class="text-indigo-700 font-semibold">NO, NIS, NISN, NAMA LENGKAP, KELAS, L/P, NO HP/WA, CATATAN AWAL</code> (juga kompatibel dengan ekspor Google Form)</p>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300 flex flex-col justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5">Mode Impor Excel</p>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer mb-2">
+                <input type="radio" name="import-mode-a" value="replace" checked class="mt-0.5 text-indigo-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Ganti Seluruh Daftar Murid</p>
+                  <p class="text-[11px] text-slate-500">Menimpa data murid lama dengan isi file Excel baru.</p>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer">
+                <input type="radio" name="import-mode-a" value="append" class="mt-0.5 text-indigo-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Tambahkan ke Daftar Ada</p>
+                  <p class="text-[11px] text-slate-500">Menambahkan baris baru di bawah data yang sudah ada.</p>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <p class="text-xs font-bold text-slate-600">Total Murid Terdata: <span id="count-label-a" class="text-indigo-700 font-extrabold">20</span> murid</p>
+          <input type="text" id="search-student-input" oninput="renderStudentsTable()" placeholder="Cari NIS, NISN, atau Nama Murid..." class="w-full sm:w-72 px-3.5 py-2 rounded-xl border-2 border-slate-300 bg-white text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border-2 border-slate-300 bg-white">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-100 text-slate-700 font-bold border-b-2 border-slate-300">
+              <tr>
+                <th class="p-3 w-12 text-center">No</th>
+                <th class="p-3">NIS</th>
+                <th class="p-3">NISN</th>
+                <th class="p-3">Nama Lengkap</th>
+                <th class="p-3">Kelas</th>
+                <th class="p-3 text-center">L/P</th>
+                <th class="p-3">No HP/WA</th>
+                <th class="p-3">Catatan Awal</th>
+              </tr>
+            </thead>
+            <tbody id="lampiran-a-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: LAMPIRAN B — UPLOAD EXCEL CATATAN PERKEMBANGAN MURID -->
+    <div id="tab-lampiran-b" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b-2 border-slate-200 pb-5 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-700 mb-1">LAMPIRAN B</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Catatan Perkembangan Murid (5 Aspek)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah file Excel (.xlsx, .xls, .csv) atau Respon Google Form; otomatis dikelompokkan menjadi 1 lembar per murid.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="downloadTemplateGoogleFormB()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <span>Template Respon G-Form (.xlsx)</span>
+            </button>
+            <button type="button" onclick="downloadTemplateLampiranB()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Template Tabel (.xlsx)</span>
+            </button>
+            <button type="button" onclick="document.getElementById('excel-input-b').click()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>Upload File Excel</span>
+            </button>
+            <input type="file" id="excel-input-b" accept=".xlsx,.xls,.csv" class="hidden" />
+          </div>
+        </div>
+
+        <div class="mb-5 rounded-2xl bg-slate-50 border-2 border-slate-300 p-4 text-xs text-slate-700">
+          <p class="font-extrabold text-slate-900 mb-1">Panduan Hubung Respon Google Form (Google Sheets &rarr; Download &rarr; .xlsx):</p>
+          <p class="leading-relaxed text-slate-600">
+            Jika Anda menggunakan <strong>Google Form</strong> (1 baris per pengisian murid), cukup sertakan pertanyaan/kolom berisi <strong>Nama Murid</strong>, <strong>Kelas</strong>, serta deskripsi &amp; tindak lanjut untuk aspek <strong>Akademik</strong>, <strong>Karakter</strong>, <strong>Sosial-Emosional</strong>, <strong>Kedisiplinan</strong>, dan <strong>Potensi &amp; Minat</strong>. Sistem akan otomatis membaca kolom respon Google Form dan menyusunnya menjadi lembar Lampiran B per murid.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <div id="dropzone-b" class="lg:col-span-2 border-2 border-dashed border-emerald-400 hover:border-emerald-600 bg-emerald-50/40 rounded-2xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2.5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Seret &amp; lepas file Excel Catatan Perkembangan ke sini</p>
+            <p class="text-xs text-slate-500 mt-1">Mendukung format tabel (1 baris per aspek) maupun format Respon Google Form (1 baris per murid)</p>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300 flex flex-col justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5">Mode Impor Excel</p>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer mb-2">
+                <input type="radio" name="import-mode-b" value="replace" checked class="mt-0.5 text-emerald-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Ganti Seluruh Catatan Lampiran B</p>
+                  <p class="text-[11px] text-slate-500">Menimpa semua lembar catatan perkembangan yang ada.</p>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer">
+                <input type="radio" name="import-mode-b" value="append" class="mt-0.5 text-emerald-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Tambahkan Lembar Baru</p>
+                  <p class="text-[11px] text-slate-500">Menambahkan lembar murid baru ke daftar Lampiran B.</p>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <p class="text-xs font-bold text-slate-600">Total Lembar Catatan: <span id="count-label-b" class="text-emerald-700 font-extrabold">18</span> lembar</p>
+          <input type="text" id="search-note-input" oninput="renderLampiranBTable()" placeholder="Filter nama murid atau aspek..." class="w-full sm:w-72 px-3.5 py-2 rounded-xl border-2 border-slate-300 bg-white text-xs focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none" />
+        </div>
+
+        <div id="lampiran-b-cards" class="space-y-4"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: LAMPIRAN C — UPLOAD EXCEL REKAP PERTEMUAN DENGAN MURID -->
+    <div id="tab-lampiran-c" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b-2 border-slate-200 pb-5 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-violet-100 text-violet-700 mb-1">LAMPIRAN C</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Rekap Pertemuan Guru Wali dengan Murid</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah file Excel (.xlsx, .xls, .csv) atau Respon Google Form untuk memperbarui catatan pertemuan.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="downloadTemplateLampiranC()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Download Template Excel (.xlsx)</span>
+            </button>
+            <button type="button" onclick="document.getElementById('excel-input-c').click()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>Upload File Excel</span>
+            </button>
+            <input type="file" id="excel-input-c" accept=".xlsx,.xls,.csv" class="hidden" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <div id="dropzone-c" class="lg:col-span-2 border-2 border-dashed border-violet-400 hover:border-violet-600 bg-violet-50/40 rounded-2xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center">
+            <div class="w-12 h-12 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center mb-2.5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Seret &amp; lepas file Excel Rekap Pertemuan ke sini</p>
+            <p class="text-xs text-slate-500 mt-1">Kolom: <code class="text-violet-700 font-semibold">NO, TANGGAL, NAMA MURID / KELOMPOK, BENTUK PERTEMUAN, TOPIK / PERMASALAHAN, TINDAK LANJUT, KETERANGAN</code></p>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300 flex flex-col justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5">Mode Impor Excel</p>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer mb-2">
+                <input type="radio" name="import-mode-c" value="replace" checked class="mt-0.5 text-violet-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Ganti Seluruh Daftar Pertemuan</p>
+                  <p class="text-[11px] text-slate-500">Menimpa tabel pertemuan lama dengan data Excel baru.</p>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer">
+                <input type="radio" name="import-mode-c" value="append" class="mt-0.5 text-violet-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Tambahkan ke Daftar Ada</p>
+                  <p class="text-[11px] text-slate-500">Menambahkan baris pertemuan baru ke daftar yang ada.</p>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <p class="text-xs font-bold text-slate-600">Total Pertemuan Terdata: <span id="count-label-c" class="text-violet-700 font-extrabold">8</span> pertemuan</p>
+          <input type="text" id="search-meeting-input" oninput="renderMeetingsTable()" placeholder="Cari tanggal, murid, atau topik..." class="w-full sm:w-72 px-3.5 py-2 rounded-xl border-2 border-slate-300 bg-white text-xs focus:ring-2 focus:ring-violet-500 focus:border-violet-500 outline-none" />
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border-2 border-slate-300 bg-white">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-100 text-slate-700 font-bold border-b-2 border-slate-300">
+              <tr>
+                <th class="p-3 w-12 text-center">No</th>
+                <th class="p-3 w-28">Tanggal</th>
+                <th class="p-3">Nama Murid / Kelompok</th>
+                <th class="p-3">Bentuk Pertemuan</th>
+                <th class="p-3">Topik / Permasalahan</th>
+                <th class="p-3">Tindak Lanjut</th>
+                <th class="p-3">Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="lampiran-c-tbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: LAMPIRAN D — UPLOAD EXCEL PELAPORAN SEMESTER GURU WALI -->
+    <div id="tab-lampiran-d" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b-2 border-slate-200 pb-5 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-teal-100 text-teal-700 mb-1">LAMPIRAN D</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Format Pelaporan Semester Guru Wali</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah file Excel (.xlsx, .xls, .csv) untuk memperbarui Rekap Bulanan, Ringkasan Temuan Umum, dan Rekomendasi Tindak Lanjut.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="downloadTemplateLampiranD()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Download Template Excel (.xlsx)</span>
+            </button>
+            <button type="button" onclick="document.getElementById('excel-input-d').click()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>Upload File Excel</span>
+            </button>
+            <input type="file" id="excel-input-d" accept=".xlsx,.xls,.csv" class="hidden" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <div id="dropzone-d" class="lg:col-span-2 border-2 border-dashed border-teal-400 hover:border-teal-600 bg-teal-50/40 rounded-2xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center">
+            <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-600 flex items-center justify-center mb-2.5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            </div>
+            <p class="text-sm font-bold text-slate-800">Seret &amp; lepas file Excel Pelaporan Semester ke sini</p>
+            <p class="text-xs text-slate-500 mt-1">Mendukung sheet <code class="text-teal-700 font-semibold">Rekap_Bulanan</code>, <code class="text-teal-700 font-semibold">Temuan_Umum</code>, <code class="text-teal-700 font-semibold">Rekomendasi</code> (atau 1 sheet gabungan)</p>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300 flex flex-col justify-between">
+            <div>
+              <p class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-2.5">Mode Impor Excel</p>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer mb-2">
+                <input type="radio" name="import-mode-d" value="replace" checked class="mt-0.5 text-teal-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Ganti Seluruh Isi Lampiran D</p>
+                  <p class="text-[11px] text-slate-500">Menimpa rekap bulanan, temuan umum, dan rekomendasi.</p>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border-2 border-slate-300 cursor-pointer">
+                <input type="radio" name="import-mode-d" value="append" class="mt-0.5 text-teal-600" />
+                <div>
+                  <p class="text-xs font-bold text-slate-800">Tambahkan ke Isi yang Ada</p>
+                  <p class="text-[11px] text-slate-500">Menambahkan baris baru tanpa menghapus data sebelumnya.</p>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">1. Rekapitulasi Pertemuan</h3>
+            <div class="overflow-x-auto rounded-xl border-2 border-slate-300 bg-white">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-100 text-slate-700 font-bold border-b-2 border-slate-300">
+                  <tr>
+                    <th class="p-2.5">Bulan</th>
+                    <th class="p-2.5 text-center">Jml</th>
+                    <th class="p-2.5">Format</th>
+                    <th class="p-2.5 text-center">Hadir</th>
+                  </tr>
+                </thead>
+                <tbody id="lampiran-d-monthly-tbody" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">2. Ringkasan Temuan Umum</h3>
+            <ol id="lampiran-d-findings-list" class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 bg-white p-3.5 rounded-xl border-2 border-slate-300"></ol>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl p-4 border-2 border-slate-300">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">3. Rekomendasi Tindak Lanjut</h3>
+            <ol id="lampiran-d-recommendations-list" class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 bg-white p-3.5 rounded-xl border-2 border-slate-300"></ol>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 6: DOKUMENTASI FOTO PENDAMPINGAN GURU WALI -->
+    <div id="tab-dokumentasi" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b-2 border-slate-200 pb-5 mb-5">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-700 mb-1">LAMPIRAN DOKUMENTASI</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Dokumentasi Foto Kegiatan Pendampingan</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah foto kegiatan, edit judul &amp; keterangan, lalu cetak rapi pada lembar F4.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="document.getElementById('doc-photo-input').click()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              <span>Unggah Foto Kegiatan</span>
+            </button>
+            <input type="file" id="doc-photo-input" accept="image/*" multiple class="hidden" />
+          </div>
+        </div>
+
+        <div id="documentation-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      </div>
+    </div>
+
+    <!-- TAB 7: PRATINJAU & CETAK PER LEMBAR KERTAS F4 (215mm x 330mm) -->
+    <div id="tab-preview" class="tab-panel hidden space-y-5">
+      <div class="no-print bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Pratinjau &amp; Cetak Laporan (Per Lembar Kertas F4)</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Ukuran kertas: <strong>F4 / Folio (215mm &times; 330mm)</strong> &bull; Total: <strong id="preview-page-count">0</strong> lembar &bull; Pilih <em>F4 / Folio</em> atau <em>215mm &times; 330mm</em> pada dialog cetak.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" onclick="renderF4Preview()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-300 transition">
+            Segarkan Pratinjau
+          </button>
+          <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <span>Cetak / Simpan PDF (F4)</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="f4-preview-wrapper">
+        <div id="f4-pages-container"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer Aplikasi -->
+  <footer class="no-print bg-white border-t-2 border-slate-300 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center text-xs text-slate-600 text-center">
+      <p class="font-semibold">Hak Cipta <span class="text-indigo-600 font-bold">code_nameArdwidia</span></p>
+    </div>
+  </footer>
+
+  <script>
+    const STORAGE_KEY = 'laporan_guru_wali_f4_ardi_v1';
+
+    function getDefaultState() {
+      return {
+        coverImage: '',
+        coverFileName: '',
+        profile: {
+          schoolName: 'SMA NEGERI 3 PANGKALAN BUN',
+          level: 'SMA',
+          academicYear: '2025/2026',
+          semester: 'Ganjil / Genap',
+          teacherName: 'ARDI WIDIATMOKO, ST',
+          nip: '19781130201001006',
+          targetClass: 'XI-J',
+          reportDate: '17 Desember 2025',
+          headmasterName: '',
+          headmasterNip: ''
+        },
+        sop: {
+          legalBasis:
+            '1. Permendikdasmen No. 11 Tahun 2025 tentang Pemenuhan Beban Kerja Guru\n' +
+            '2. Pasal 9 ayat (1-5): Penugasan dan ruang lingkup tugas Guru Wali\n' +
+            '3. Pasal 14: Ekuivalensi tugas Guru Wali setara 2 JP per minggu\n' +
+            '4. Pasal 17 dan 18: Penetapan, pelaksanaan, dan penghitungan beban kerja',
+          definition:
+            'Guru Wali adalah guru mata pelajaran yang diberi tugas mendampingi perkembangan akademik, karakter, keterampilan, dan kompetensi murid dari saat masuk hingga lulus pada satuan pendidikan yang sama.',
+          objectives:
+            'Adapun tujuan guru wali yaitu :\n' +
+            '• Menjamin pelaksanaan pendampingan murid secara menyeluruh dan berkesinambungan.\n' +
+            '• Meningkatkan keterlibatan guru dalam pendidikan karakter dan pengembangan potensi murid.\n' +
+            '• Memberikan dukungan sistematis terhadap pertumbuhan akademik dan non-akademik peserta didik.',
+          scope:
+            'Berdasarkan Pasal 9 ayat (2), Guru Wali melaksanakan tugas sebagai berikut:\n' +
+            '1. Pendampingan Akademik: Membantu murid dalam perencanaan dan refleksi belajar.\n' +
+            '2. Pengembangan Kompetensi dan Keterampilan: Mendorong minat bakat serta pengembangan soft skills.\n' +
+            '3. Pembinaan Karakter: Menanamkan nilai kedisiplinan, kejujuran, tanggung jawab, dan empati.\n' +
+            '4. Pendampingan Berkelanjutan: Menjadi pendamping murid dari awal hingga akhir masa belajar.',
+          appointment:
+            'Dilakukan oleh Kepala Sekolah (Pasal 18 ayat 1).\n' +
+            'Berdasarkan rasio jumlah murid dengan jumlah guru mata pelajaran (Pasal 18 ayat 2).',
+          evaluation:
+            '• Guru Wali menyusun laporan singkat setiap semester berisi:\n' +
+            '  - Rekap pertemuan dan kegiatan\n' +
+            '  - Catatan perkembangan murid\n' +
+            '  - Rekomendasi tindak lanjut\n' +
+            '• Laporan dikumpulkan ke Wakil Kepala Sekolah bidang Kesiswaan atau Kurikulum.',
+          workloadEquivalence:
+            '• Tugas Guru Wali setara dengan 2 jam Tatap Muka per minggu (Pasal 14 dan Lampiran Permendikdasmen No. 11 Tahun 2025)',
+          closing:
+            'SOP ini menjadi acuan pelaksanaan tugas Guru Wali untuk memastikan pendampingan murid berjalan sistematis, profesional, dan berdampak pada perkembangan peserta didik secara utuh.',
+          schedules: [
+            { no: 1, activity: 'Identifikasi murid dampingan', explanation: 'Memahami latar belakang, potensi, dan tantangan murid', timeline: 'Awal tahun ajaran' },
+            { no: 2, activity: 'Penyusunan dan pelaksanaan rencana pendampingan', explanation: 'Disesuaikan dengan kebutuhan murid', timeline: 'Per semester' },
+            { no: 3, activity: 'Pertemuan berkala dengan murid', explanation: 'Secara individual atau kelompok kecil', timeline: '2x per bulan' },
+            { no: 4, activity: 'Kolaborasi dengan guru BK & wali kelas', explanation: 'Untuk tindak lanjut masalah tertentu', timeline: 'Sesuai kebutuhan' },
+            { no: 5, activity: 'Pelaporan perkembangan murid', explanation: 'Secara berkala (bulanan/semester)', timeline: 'Setiap akhir bulan atau semester' },
+            { no: 6, activity: 'Dokumentasi dan refleksi', explanation: 'Catatan kemajuan, hambatan, dan rekomendasi', timeline: 'Berkelanjutan' }
+          ]
+        },
+        students: [
+          { no: 1, nis: '24-209', nisn: '0089513009', name: 'MUHAMMAD MARDANI', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 2, nis: '24-212', nisn: '0088150834', name: 'MUHAMMAD RAFLI GHAZALAH', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 3, nis: '24-220', nisn: '0086111907', name: 'MUSTHAFA AMRU MAULANA', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 4, nis: '24-223', nisn: '0084961925', name: 'NADINE AFRINA ISNINDIA', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 5, nis: '24-229', nisn: '0082549865', name: 'NAUFA AULIA RAHMUNA', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 6, nis: '24-232', nisn: '0096125906', name: 'NAURA WAFI', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 7, nis: '24-246', nisn: '0089401434', name: 'NIRAHUWA FEBRINA SALSABILA POHAN', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 8, nis: '24-258', nisn: '0093113506', name: 'PUTRA MAHARDIKA', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 9, nis: '24-261', nisn: '0086141587', name: 'RADI MAHARDIKA WICAKSANA', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 10, nis: '24-267', nisn: '0085828531', name: 'RAHMA AYU DYAH PUTRI WINATA', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 11, nis: '24-273', nisn: '0096956646', name: 'RAISSA AQILA QOTRUNNADA', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 12, nis: '24-316', nisn: '0087758624', name: 'SYAHRUL FATAWI', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 13, nis: '24-319', nisn: '0094607565', name: 'SYLWA NAFASYA', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 14, nis: '24-321', nisn: '0091009875', name: 'THERESIA PUTRI MAHARANI', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 15, nis: '24-325', nisn: '0088877584', name: 'TIMOTI ARSWENDI', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 16, nis: '24-330', nisn: '0087708901', name: 'VIVI AGNESIA', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 17, nis: '24-337', nisn: '0089415340', name: 'YUDENDIO THEODORUS LEMBA', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 18, nis: '24-347', nisn: '0094404516', name: 'ZALWA AIFA KAMAL', className: 'XI-J', gender: 'P', phone: '-', notes: '' },
+          { no: 19, nis: '24-349', nisn: '0098343430', name: 'ZEVA ALFAWWAZ', className: 'XI-J', gender: 'L', phone: '-', notes: '' },
+          { no: 20, nis: '24-350', nisn: '0082731254', name: 'ZULFA RIZQINA MAULIDA', className: 'XI-J', gender: 'P', phone: '-', notes: '' }
+        ],
+        developmentNotes: [
+          {
+            studentName: 'Naufa Wafi',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya masih kurang memahami beberapa mata pelajaran, sehingga hasil belajar belum maksimal.', followUp: 'Saya berusaha belajar lebih rutin, mengerjakan latihan soal, dan bertanya kepada guru atau teman saat tidak paham (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Saya menunjukkan sikap yang cukup baik, sopan kepada guru, dan menghargai teman.', followUp: 'Saya berusaha mempertahankan sikap positif dan memperbaiki diri, berangkat lebih awal agar tidak telat (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Terkadang saya masih merasa kurang percaya diri, dan saya kurang suka sama teman di kelas.', followUp: 'Saya mencoba lebih aktif dalam kegiatan kelas dan akan lebih sering berinteraksi dengan teman dan orang lain (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya cukup disiplin dalam mengikuti aturan sekolah, meskipun sesekali terlambat mengumpulkan tugas.', followUp: 'Saya berusaha mengatur waktu dengan lebih baik dan lebih bertanggung jawab (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Saya memiliki minat pada beberapa mata pelajaran tertentu dan ingin meningkatkan pemahaman dalam pembelajaran yang diberikan, dan suka membaca literasi secara digital.', followUp: 'Saya belajar lebih fokus pada mata pelajaran yang diminati dan meningkatkan kemampuan dalam membaca (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Muhammad Rafli Ghazalah',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya memahami pelajaran dengan baik tetapi ada beberapa pelajaran yang susah buat dipahami.', followUp: 'Memperbanyak belajar mandiri, dan latihan soal (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Bersikap ramah, sopan santun dalam etika berbicara baik kepada teman maupun guru.', followUp: 'Menerapkan 3 kata ajaib yaitu "Tolong", "Maaf", dan "Terima Kasih" (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Dapat mengelola emosi dengan cukup baik, dan dapat beradaptasi dengan lingkungan baru.', followUp: 'Meningkatkan kepercayaan diri (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya cukup disiplin dalam mengikuti aturan sekolah.', followUp: 'Memperbaikinya agar lebih disiplin (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Saya memiliki begitu banyak potensi dan minat tetapi tidak ada yang terlalu mahir atau hebat di satu potensi atau bakat.', followUp: 'Masih banyak aspek yang perlu saya tingkatkan dengan lebih fokus ke satu potensi dalam mengembangkan potensi dan bakat yang saya miliki (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Muhammad Rafli Ghazalah (Catatan Lanjutan)',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya memahami pelajaran dengan baik.', followUp: 'Mempertahankan pola belajar yang sudah efektif dan mulai mengeksplorasi materi tambahan untuk pengayaan (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Bersikap ramah, sopan santun dalam etika berbicara baik kepada teman maupun guru.', followUp: 'Terus memupuk sikap empati dan menjaga kesantunan dalam setiap interaksi di lingkungan sekolah (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Dapat bekerja sama dalam tim dengan baik, meskipun terkadang masih perlu membangun keberanian untuk berpendapat.', followUp: 'Aktif berpartisipasi dalam diskusi kelompok untuk melatih rasa percaya diri saat berbicara di depan umum (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya cukup disiplin dalam mengikuti aturan sekolah.', followUp: 'Mempertahankan kedisiplinan diri sebagai bagian dari komitmen belajar yang profesional (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Ketertarikan yang kuat pada bidang seni dan teknologi informasi yang dipelajari secara mandiri.', followUp: 'Mencari kegiatan ekstrakurikuler atau kursus tambahan yang relevan untuk mengembangkan bakat tersebut (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Nadine Afrina Isnindia',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya dapat memahami pembelajaran dengan baik, tetapi ada beberapa mata pelajaran yang kurang saya pahami.', followUp: 'Saya harus lebih giat lagi untuk melatih agar bisa memahami pelajaran (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Saya memiliki sikap yang baik untuk merespon orang yang berada di sekitar saya.', followUp: 'Terus memupuk sikap empati dan menjaga kesantunan dalam setiap interaksi di lingkungan sekolah (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Dapat bekerja sama dalam tim dengan baik, meskipun terkadang masih perlu membangun keberanian untuk berpendapat.', followUp: 'Aktif berpartisipasi dalam diskusi kelompok untuk melatih rasa percaya diri saat berbicara di depan umum (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya cukup disiplin dalam mengikuti aturan sekolah.', followUp: 'Mempertahankan kedisiplinan diri sebagai bagian dari komitmen belajar yang profesional (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Ketertarikan yang kuat pada bidang seni dan teknologi informasi yang dipelajari secara mandiri.', followUp: 'Mencari kegiatan ekstrakurikuler atau kursus tambahan yang relevan untuk mengembangkan bakat tersebut (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Naufa Aulia Rahmuna',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya memahami beberapa mata pelajaran dengan baik, tetapi perlu ditingkatkan lagi.', followUp: 'Perlu dukungan belajar mandiri di rumah (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Saya memiliki sikap sopan, bertanggung jawab, dan menghargai guru serta teman.', followUp: 'Saya kadang menjadikan orang yang sudah sukses atau berprestasi sebagai motivator hidup saya agar saya lebih baik lagi kedepannya (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Mampu berinteraksi dengan baik dan bekerja sama dalam kelompok atau tim misalnya di organisasi, namun terkadang kurang percaya diri.', followUp: 'Saya akan mengambil kesempatan lebih untuk berpartisipasi aktif dalam kegiatan kelas seperti tanya jawab saat diskusi (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya selalu datang tepat waktu dan mematuhi tata tertib sekolah.', followUp: 'Mempertahankan kedisiplinan diri sebagai bagian dari komitmen belajar yang profesional (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Saya sekarang berminat dalam kegiatan organisasi atau kepanitiaan.', followUp: 'Mengikuti organisasi di sekolah (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Naufa Aulia Rahmuna (Catatan Lanjutan 1)',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya kurang fokus dan sulit mengingat materi yang dijelaskan guru kemudian saya terkadang merasa suntuk saat pembelajaran, lalu pada mapel tertentu saya merasa kurang paham terutama di pembelajaran tertentu dan juga banyak sekali jam luang yang diberikan oleh guru saat agenda lainnya jadi banyak materi yang tidak tersampaikan dengan baik.', followUp: 'Tindakan yang saya lakukan untuk meningkatkan akademik saya yaitu saya lebih fokus dalam pembelajaran kemudian saya sering berlatih soal. Kemudian saat ada materi yang tidak dapat saya pahami saya dapat mempelajarinya di rumah dengan menonton YouTube ataupun melalui internet (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Bersikap baik kepada semua orang termasuk guru dan teman-teman di sekitar, menuturkan ucapan dan perkataan yang baik, menjaga rahasia sesama teman dan tidak berperilaku yang menyimpang.', followUp: 'Karakter yang saya implementasikan dalam kehidupan sehari-hari yaitu saya terus berusaha untuk dapat bersikap baik kepada seluruh orang ataupun kepada guru dan teman-teman saya (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Terkadang saya masih agak gugup saat tampil di depan dan ditandai oleh seluruh ujung tubuh saya yang mendingin kemudian saya kurang lancar saat berbicara kepada teman-teman saya bahkan di depan umum tapi saya sudah bertindak sesuai dengan keadaan sosial di tempat.', followUp: 'Secara tidak langsung banyak praktek bertujuan untuk meningkatkan karakter seperti presentasi dan melakukan hafalan di depan di mana dengan ini saya dapat melatih kemampuan public speaking agar tidak takut ataupun grogi saat menjadi pembicara di depan (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya dapat mengumpulkan tugas dengan tepat waktu, menyelesaikan masalah dengan teman sekelompok ataupun sebaya bahkan mengikuti peraturan sekolah. Mengikuti upacara ataupun agenda sekolah dengan khidmat.', followUp: 'Saya selalu berusaha untuk datang ke sekolah sesuai dengan waktu yang telah ditetapkan kemudian saya selalu berusaha untuk selalu menggunakan atribut sekolah yang sesuai dengan tata tertib. Lalu berperilaku sewajarnya di sekolah (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Minat dan potensi saya berada pada beberapa mata pelajaran di sekolah di mana saya unggul di dalam beberapa mata pelajaran, menurut saya bidang non akademik yaitu dapat mengekspresikan melalui visual.', followUp: 'Dalam pengembangan potensi dan minat saya berusaha dalam waktu senggang saya untuk mempelajari materi-materi yang tidak bisa saya kuasai. Kemudian saya barangkali mengikuti lomba-lomba yang ada di media sosial (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Naufa Aulia Rahmuna (Catatan Lanjutan 2)',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya kurang fokus dan sulit mengingat materi yang dijelaskan guru kemudian saya terkadang merasa suntuk saat pembelajaran, lalu pada mapel tertentu saya merasa kurang paham.', followUp: 'Lebih fokus dalam pembelajaran, sering berlatih soal, dan mempelajari materi yang belum dipahami melalui sumber belajar daring di rumah (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Bersikap baik kepada semua orang termasuk guru dan teman-teman di sekitar, menuturkan ucapan yang baik, serta menjaga rahasia sesama teman.', followUp: 'Terus berusaha bersikap baik kepada seluruh orang, guru, maupun teman-teman di lingkungan sekolah (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Terkadang masih agak gugup saat tampil di depan kelas maupun berbicara di depan umum, namun tetap bertindak sesuai keadaan sosial.', followUp: 'Melatih kemampuan public speaking melalui praktik presentasi dan hafalan di depan kelas (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Mengumpulkan tugas tepat waktu, menyelesaikan masalah bersama teman sebaya, dan mengikuti agenda sekolah dengan khidmat.', followUp: 'Datang ke sekolah tepat waktu, mengenakan atribut sesuai tata tertib, dan berperilaku sewajarnya (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Unggul pada beberapa mata pelajaran dan mampu mengekspresikan minat non-akademik melalui media visual.', followUp: 'Memanfaatkan waktu senggang untuk memperdalam materi dan mengikuti lomba kreatif (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Putra Mahardika',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya merasa memiliki penurunan dalam hal akademik terutama pada beberapa mata pelajaran.', followUp: 'Belajar lebih giat lagi dan mengatur waktu belajar agar efektif dan efisien (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Saya menunjukkan karakter yang cukup baik, sopan kepada bapak atau ibu guru, serta selalu menghargai teman dalam hal apapun.', followUp: 'Saya melakukan peningkatan dengan cara memperbaiki sikap yang mungkin kurang baik (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Saya cukup baik dalam hal bersosialisasi dengan teman-teman, namun saya masih memiliki masalah berupa kurangnya kepercayaan diri.', followUp: 'Berusaha untuk mempercayai diri sendiri dalam setiap kegiatan sehingga saya dapat berpikir lebih positif (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Saya sudah baik dalam hal kedisiplinan, walaupun terdapat satu kali catatan pelanggaran terlambat.', followUp: 'Saya melakukan perbaikan dalam hal mengatur waktu sehingga tidak terlambat kembali (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Saya memiliki beberapa potensi dan minat dalam mata pelajaran IPA seperti Biologi dan Kimia.', followUp: 'Mempelajari lebih giat dan lebih dalam pada mata pelajaran yang diminati (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Radi Mahardika Wicaksana',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Menunjukkan perkembangan yang baik dalam memahami materi pelajaran. Aktif bertanya dan mengerjakan tugas tepat waktu.', followUp: 'Memberikan pengayaan materi dan motivasi untuk mempertahankan prestasi belajar (telah terlaksana).' },
+              { aspect: 'Karakter', description: 'Memiliki sikap sopan, bertanggung jawab, dan menghormati guru serta teman.', followUp: 'Memberikan apresiasi dan pembinaan karakter secara berkelanjutan (telah terlaksana).' },
+              { aspect: 'Sosial-Emosional', description: 'Mampu bekerja sama dengan teman dan mengelola emosi dengan cukup baik.', followUp: 'Melatih kepercayaan diri melalui diskusi dan kerja kelompok (telah terlaksana).' },
+              { aspect: 'Kedisiplinan', description: 'Datang tepat waktu dan mematuhi tata tertib sekolah.', followUp: 'Mempertahankan pembiasaan disiplin dan pengawasan rutin (telah terlaksana).' },
+              { aspect: 'Potensi & Minat', description: 'Memiliki minat pada kegiatan organisasi dan kepemimpinan.', followUp: 'Mengarahkan untuk aktif dalam kegiatan organisasi (telah terlaksana).' }
+            ]
+          },
+          {
+            studentName: 'Rahma Ayu Dyah Putri Winata',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya mengikuti kegiatan pembelajaran dengan cukup baik dan berusaha memahami materi yang disampaikan oleh guru selama proses belajar berlangsung.', followUp: 'Saya terus berusaha meningkatkan pemahaman dengan belajar secara mandiri, mengulang materi di rumah, dan bertanya apabila ada hal yang belum dipahami (Terlaksana dengan baik).' },
+              { aspect: 'Karakter', description: 'Saya menunjukkan sikap yang sopan, bertanggung jawab, serta menghargai guru dan teman dalam kegiatan di sekolah.', followUp: 'Saya berusaha mempertahankan sikap positif dan membiasakan diri bersikap disiplin dalam kehidupan sehari-hari (Terlaksana dengan baik).' },
+              { aspect: 'Sosial-Emosional', description: 'Saya mampu berinteraksi dengan lingkungan sekolah secara cukup baik dan menjaga hubungan yang baik dengan teman serta guru.', followUp: 'Saya berusaha lebih aktif berpartisipasi dalam kegiatan kelas dan meningkatkan rasa percaya diri (Berjalan dengan baik).' },
+              { aspect: 'Kedisiplinan', description: 'Saya cukup disiplin dalam mematuhi peraturan sekolah dan mengikuti kegiatan belajar sesuai dengan ketentuan yang berlaku.', followUp: 'Saya terus berusaha mengatur waktu dengan lebih baik agar dapat melaksanakan tanggung jawab secara konsisten (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Saya memiliki minat dalam kegiatan belajar dan literasi, serta berusaha mengembangkan potensi diri dalam pembelajaran di sekolah.', followUp: 'Saya berusaha meningkatkan kemampuan belajar dengan lebih fokus dan memperbanyak kegiatan membaca (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Rahma Ayu Dyah Putri Winata (Catatan Lanjutan 1)',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Ada beberapa yang saya pahami dari beberapa mata pelajaran yang sudah dijelaskan, dan masih ada yang bingung atau kurang jelas dalam materi yang dijelaskan oleh guru.', followUp: 'Memperbanyak latihan soal, disiplin dan konsisten dalam belajar secara mandiri (Berjalan dengan baik).' },
+              { aspect: 'Karakter', description: 'Bersikap ramah, sopan santun dalam etika berbicara, menghargai teman maupun guru, menjaga perilaku dan tidak bersikap semena-mena kepada teman maupun guru.', followUp: 'Selalu menjaga adab dengan teman maupun guru, menggunakan tutur kata yang baik dan tidak menyinggung perasaan orang lain (Berkembang dengan baik).' },
+              { aspect: 'Sosial-Emosional', description: 'Terkadang kurang lancar saat menjelaskan sesuatu atau berbicara dikarenakan kurang percaya diri dan jarang latihan berbicara untuk menyampaikan sesuatu, dan terkadang masih suka gugup saat menjadi pusat perhatian orang-orang, seperti presentasi, diskusi, dll.', followUp: 'Dengan berlatih kemampuan public speaking secara konsisten, mengucapkan afirmasi untuk menenangkan diri, meningkatkan kepercayaan diri dengan terus dilatih (Berjalan dengan baik).' },
+              { aspect: 'Kedisiplinan', description: 'Mengerjakan tugas dengan tepat pada waktunya, disiplin dalam belajar, mematuhi tata tertib sekolah.', followUp: 'Berusaha lebih disiplin dalam belajar secara mandiri dan secara konsisten (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Potensi saya terletak pada bidang non-akademik, yaitu seni, dan bidang akademik, yaitu beberapa mata pelajaran lainnya. Saya berminat untuk mengikuti dan mengembangkan potensi yang saya miliki.', followUp: 'Masih banyak aspek yang perlu saya tingkatkan dengan lebih fokus mengembangkan potensi dan bakat yang saya miliki (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Rahma Ayu Dyah Putri Winata (Catatan Lanjutan 2)',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Dalam hal akademik diri sudah mulai ada peningkatan.', followUp: 'Lebih ditingkatkan lagi dan lebih konsisten dalam pembelajaran (Berjalan dengan baik).' },
+              { aspect: 'Karakter', description: 'Karakter saya sudah mengalami perkembangan.', followUp: 'Selalu menjaga adab dengan teman maupun guru (Berkembang dengan baik).' },
+              { aspect: 'Sosial-Emosional', description: 'Terkadang kurang lancar saat menjelaskan sesuatu atau berbicara dikarenakan kurang percaya diri dan jarang latihan berbicara, serta masih suka gugup saat presentasi atau diskusi.', followUp: 'Lebih dikembangkan lagi dalam bersosialisasi dan berlatih berbicara di depan umum (Berjalan dengan baik).' },
+              { aspect: 'Kedisiplinan', description: 'Mengerjakan tugas dengan tepat pada waktunya, disiplin dalam belajar, mematuhi tata tertib sekolah.', followUp: 'Berusaha lebih disiplin dalam lingkungan sekolah maupun di masyarakat (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Potensi saya terletak pada bidang non-akademik, yaitu seni, dan bidang akademik, yaitu beberapa mata pelajaran lainnya.', followUp: 'Lebih fokus mengembangkan potensi dan bakat yang dimiliki (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Sylwa Nafasya',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Saya memahami beberapa mata pelajaran dengan baik, tapi ada beberapa yang kurang.', followUp: 'Perlu lebih lagi dalam belajar secara otodidak, tidak hanya dengan penjelasan dari guru (Berjalan dengan baik).' },
+              { aspect: 'Karakter', description: 'Saya memiliki sikap sopan, dan tahu akan etika sosial, juga menghargai dengan baik hubungan dengan guru dan teman.', followUp: 'Lebih bisa membuka diri lagi dengan orang lain tapi masih dalam batasan tertentu (Berkembang dengan baik).' },
+              { aspect: 'Sosial-Emosional', description: 'Saya bisa menahan emosi dengan baik, juga sering tidak mengungkapkan emosi karena takut tidak disukai.', followUp: 'Lebih terbuka lagi tapi masih bisa ditoleransi (Berjalan dengan baik).' },
+              { aspect: 'Kedisiplinan', description: 'Mengerjakan tugas dengan tepat pada waktunya, disiplin dalam belajar, mematuhi tata tertib sekolah.', followUp: 'Berusaha lebih disiplin dalam lingkungan sekolah maupun di masyarakat (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Menyukai kegiatan di luar sekolah seperti konservasi alam, dan minat di bidang kesehatan.', followUp: 'Masih banyak aspek yang perlu ditingkatkan dengan lebih fokus mengembangkan potensi dan bakat yang dimiliki (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Theresia Putri Maharani',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Memahami beberapa mata pelajaran dengan baik, tapi ada beberapa yang kurang.', followUp: 'Perlu lebih lagi dalam belajar secara otodidak, tidak hanya dengan penjelasan dari guru (Berjalan dengan baik).' },
+              { aspect: 'Karakter', description: 'Memiliki sikap sopan, dan tahu akan etika sosial, juga menghargai dengan baik hubungan dengan guru dan teman.', followUp: 'Lebih bisa membuka diri lagi dengan orang lain tapi masih dalam batasan tertentu (Berkembang dengan baik).' },
+              { aspect: 'Sosial-Emosional', description: 'Bisa menahan emosi dengan baik, dan mudah untuk bersosialisasi.', followUp: 'Turut berpartisipasi dalam kegiatan yang diadakan di sekolah (Berjalan dengan baik).' },
+              { aspect: 'Kedisiplinan', description: 'Mengerjakan tugas dengan tepat pada waktunya, disiplin dalam belajar, mematuhi tata tertib sekolah.', followUp: 'Berusaha lebih disiplin dalam lingkungan sekolah maupun di masyarakat (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Lebih meningkatkan potensi dan minat dalam kegiatan keorganisasian.', followUp: 'Lebih fokus mengembangkan potensi dan bakat yang dimiliki dalam keorganisasian (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Timoti Arswendi',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Menunjukkan perkembangan yang baik dalam memahami materi pelajaran.', followUp: 'Memberikan pengayaan materi dan motivasi untuk mempertahankan kondisi belajar (Perlu konsistensi belajar di semua mata pelajaran).' },
+              { aspect: 'Karakter', description: 'Memiliki sikap sopan, dan tahu akan etika sosial, juga menghargai dengan baik hubungan dengan guru dan teman.', followUp: 'Memberikan apresiasi dan pembinaan karakter secara berkelanjutan (Sudah menunjukkan teladan yang baik).' },
+              { aspect: 'Sosial-Emosional', description: 'Bisa menahan emosi dengan baik, dan mudah untuk bersosialisasi.', followUp: 'Melatih kepercayaan diri melalui lingkungan dan kegiatan sekitar (Berjalan dengan baik).' },
+              { aspect: 'Kedisiplinan', description: 'Mengerjakan tugas dengan tepat pada waktunya, disiplin dalam belajar, mematuhi tata tertib sekolah.', followUp: 'Mempertahankan pembiasaan disiplin dan pengawasan rutin (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Memiliki minat pada kegiatan musikal dan bisnis.', followUp: 'Mengarahkan untuk aktif dalam belajar musik dan bisnis (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Timoti Arswendi (Catatan Lanjutan)',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Menunjukkan perkembangan akademik yang cukup baik, aktif mengikuti pembelajaran, dan mampu menyelesaikan tugas dengan tanggung jawab.', followUp: 'Memberikan pendampingan belajar dan motivasi agar lebih konsisten meningkatkan hasil belajar (Perlu meningkatkan konsentrasi pada beberapa mata pelajaran tertentu).' },
+              { aspect: 'Karakter', description: 'Memiliki sikap sopan, dan tahu akan etika sosial, juga menghargai dengan baik hubungan dengan guru dan teman.', followUp: 'Terus diberikan pembiasaan sikap positif dan keteladanan dalam kegiatan sekolah (Menunjukkan perilaku yang baik dalam keseharian).' },
+              { aspect: 'Sosial-Emosional', description: 'Mampu berinteraksi dengan baik, bekerja sama dalam kelompok, dan mengelola emosi dengan cukup baik.', followUp: 'Memberikan bimbingan agar lebih percaya diri dalam menyampaikan pendapat (Perlu didorong untuk lebih aktif dalam suatu kegiatan).' },
+              { aspect: 'Kedisiplinan', description: 'Menunjukkan kedisiplinan yang baik dalam kehidupan sehari-hari seperti tidur, olahraga dan lain-lain.', followUp: 'Monitoring dan penguatan kedisiplinan secara berkelanjutan (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Memiliki minat yang cukup baik dalam kegiatan tertentu dan menunjukkan potensi untuk dikembangkan.', followUp: 'Memberikan arahan dan dukungan untuk mengembangkan potensi melalui kegiatan sekolah (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Yudendio Theodorus Lemba',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Menunjukkan perkembangan akademik yang cukup baik, aktif mengikuti pembelajaran, dan mampu menyelesaikan tugas dengan tanggung jawab.', followUp: 'Memberikan pendampingan belajar dan motivasi agar lebih konsisten meningkatkan hasil belajar (Perlu meningkatkan konsentrasi pada beberapa mata pelajaran tertentu).' },
+              { aspect: 'Karakter', description: 'Memiliki sikap sopan, dan tahu akan etika sosial, juga menghargai dengan baik hubungan dengan guru dan teman.', followUp: 'Terus diberikan pembiasaan sikap positif dan keteladanan dalam kegiatan sekolah (Menunjukkan perilaku yang baik dalam keseharian).' },
+              { aspect: 'Sosial-Emosional', description: 'Mampu berinteraksi dengan baik, bekerja sama dalam kelompok, dan mengelola emosi dengan cukup baik.', followUp: 'Memberikan bimbingan agar lebih percaya diri dalam menyampaikan pendapat (Perlu didorong untuk lebih aktif dalam suatu kegiatan).' },
+              { aspect: 'Kedisiplinan', description: 'Menunjukkan kedisiplinan yang baik dalam kehidupan sehari-hari.', followUp: 'Monitoring dan penguatan kedisiplinan secara berkelanjutan (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Memiliki minat yang cukup baik dalam kegiatan tertentu dan menunjukkan potensi untuk dikembangkan.', followUp: 'Memberikan arahan dan dukungan untuk mengembangkan potensi melalui kegiatan sekolah (Terlaksana dengan baik).' }
+            ]
+          },
+          {
+            studentName: 'Zeva Alfawwaz',
+            className: 'XI-J',
+            period: 'Juli-Desember 2025',
+            teacherName: 'Ardi Widiatmoko, ST',
+            aspects: [
+              { aspect: 'Akademik', description: 'Ada beberapa pelajaran belum dipahami dari beberapa mata pelajaran yang sudah dijelaskan, tetapi ada yang kurang saya pahami dalam materi yang dijelaskan oleh guru.', followUp: 'Memperbanyak latihan soal, dan tidak menunda-nunda tugas lagi (Perlu meningkatkan konsentrasi pada beberapa mata pelajaran tertentu).' },
+              { aspect: 'Karakter', description: 'Memiliki sikap sopan, dan tahu akan etika sosial, juga menghargai dengan baik hubungan dengan guru dan teman.', followUp: 'Terus diberikan pembiasaan sikap positif dan keteladanan dalam kegiatan sekolah (Menunjukkan perilaku yang baik dalam keseharian).' },
+              { aspect: 'Sosial-Emosional', description: 'Mampu berinteraksi dengan baik, bekerja sama dalam kelompok, dan mengelola emosi dengan cukup baik.', followUp: 'Memberikan bimbingan agar lebih percaya diri dalam menyampaikan pendapat (Perlu didorong untuk lebih aktif dalam suatu kegiatan).' },
+              { aspect: 'Kedisiplinan', description: 'Menunjukkan kedisiplinan yang baik dalam kehidupan sehari-hari.', followUp: 'Monitoring dan penguatan kedisiplinan secara berkelanjutan (Terlaksana dengan baik).' },
+              { aspect: 'Potensi & Minat', description: 'Memiliki minat yang cukup baik dalam kegiatan tertentu dan menunjukkan potensi untuk dikembangkan.', followUp: 'Memberikan arahan dan dukungan untuk mengembangkan potensi melalui kegiatan sekolah (Terlaksana dengan baik).' }
+            ]
+          }
+        ],
+        meetings: [
+          { no: 1, date: '29 Agustus 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Sosialisasi Peran dan tugas guru wali pada siswa wali', followUp: 'Menyampaikan peran dan tugas guru wali siswa', notes: '' },
+          { no: 2, date: '30 Agustus 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Menyusun dan merencanakan pendampingan disesuaikan dengan kebutuhan murid', followUp: 'Membuat grup komunikasi guru wali dan siswa wali; Membuat form identifikasi siswa wali', notes: '' },
+          { no: 3, date: '3 September 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Memetakan kebutuhan dan merencanakan pendampingan', followUp: 'Memetakan form identifikasi menyesuaikan minat, bakat, kesulitan belajar, kondisi sosial', notes: '' },
+          { no: 4, date: '8 Oktober 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Pendampingan berkala secara kelompok antara guru wali dan siswa wali', followUp: 'Memantau perkembangan akademik, kedisiplinan, dan emosional', notes: '' },
+          { no: 5, date: '5 November 2025', target: 'Semua siswa wali', format: 'Kelompok & Individu', topic: 'Bekerjasama dengan guru BK untuk tindak lanjut', followUp: 'Pendampingan individu bagi siswa dengan permasalahan akademik, kedisiplinan, atau emosional', notes: '' },
+          { no: 6, date: '8 Desember 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Pelaporan perkembangan murid secara berkala', followUp: 'Pelaporan catatan perkembangan murid', notes: '' },
+          { no: 7, date: '15 Desember 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Pelaporan semester guru wali', followUp: 'Pelaporan semester guru wali', notes: '' },
+          { no: 8, date: '17 Desember 2025', target: 'Semua siswa wali', format: 'Kelompok', topic: 'Dokumentasi dan refleksi', followUp: 'Dokumentasi dan refleksi pertemuan', notes: '' }
+        ],
+        lampiranD: {
+          monthlyRecap: [
+            { month: 'Agustus', count: 2, format: 'Kelompok', attendance: '95%' },
+            { month: 'September', count: 1, format: 'Kelompok', attendance: '95%' },
+            { month: 'Oktober', count: 1, format: 'Kelompok', attendance: '95%' },
+            { month: 'November', count: 1, format: 'Kelompok', attendance: '95%' },
+            { month: 'Desember', count: 3, format: 'Kelompok', attendance: '95%' }
+          ],
+          generalFindings: [
+            'Sebagian besar siswa mengikuti pembelajaran dengan baik.',
+            'Beberapa siswa mengalami kesulitan pada mata pelajaran tertentu dan memerlukan pendampingan tambahan.',
+            'Kehadiran siswa secara umum tergolong baik.',
+            'Masih terdapat beberapa siswa yang terlambat atau kurang disiplin waktu.',
+            'Motivasi belajar siswa bervariasi sebagian siswa menunjukkan semangat tinggi dan sebagian lagi masih perlu beradaptasi dengan mata pelajaran dan teman kelas.',
+            'Beberapa siswa mengaku mengalami rasa jenuh dan kurang fokus.',
+            'Hubungan antar siswa cukup harmonis.',
+            'Terdapat siswa yang membutuhkan perhatian terkait kepercayaan diri dan manajemen emosi.',
+            'Siswa menunjukkan minat di berbagai bidang akademik dan nonakademik.'
+          ],
+          recommendations: [
+            'Penguatan tentang pentingnya disiplin dan tanggung jawab sesuai dengan kesepakatan kelas.',
+            'Arahan dan strategi meningkatkan motivasi belajar di kelas dan di rumah.',
+            'Mendorong siswa untuk aktif mengikuti kegiatan ekstrakurikuler sesuai potensi diri yang dimiliki.',
+            'Pemantauan berkala terhadap perkembangan akademik dan sikap.',
+            'Membuka ruang komunikasi dan pendampingan lanjutan antara guru wali yang berkolaborasi dengan guru BK.'
+          ]
+        },
+        documentation: [
+          { title: 'Pendampingan Kelompok Murid Wali di Lapangan Sekolah', caption: 'Sesi pertemuan dan pengarahan bersama seluruh murid dampingan kelas XI-J SMA Negeri 3 Pangkalan Bun.', imageData: '' },
+          { title: 'Bimbingan & Pencatatan Perkembangan Murid Putra', caption: 'Dialog langsung Guru Wali dengan murid terkait rencana belajar dan pengisian instrumen pemantauan.', imageData: '' },
+          { title: 'Pendampingan & Evaluasi Bersama Murid Putri', caption: 'Sesi pemantauan perkembangan akademik, karakter, dan sosial-emosional murid dampingan.', imageData: '' },
+          { title: 'Kebersamaan & Penguatan Karakter Murid Dampingan', caption: 'Kegiatan pembinaan kedisiplinan, kekompakan, dan interaksi positif murid kelas XI-J.', imageData: '' },
+          { title: 'Diskusi Kelompok Terbuka Guru Wali dan Siswa Wali', caption: 'Refleksi bersama hambatan belajar, minat bakat, dan kesepakatan tindak lanjut semester.', imageData: '' },
+          { title: 'Konsultasi Individual Murid Dampingan', caption: 'Pendampingan personal untuk memetakan potensi, kedisiplinan, serta solusi tantangan belajar murid.', imageData: '' },
+          { title: 'Sesi Bimbingan Personal & Rencana Tindak Lanjut', caption: 'Peninjauan catatan perkembangan individu bersama Guru Wali Ardi Widiatmoko, ST.', imageData: '' }
+        ]
+      };
+    }
+
+    let appState = getDefaultState();
+    let confirmCallback = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          appState = getDefaultState();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        const def = getDefaultState();
+        appState = {
+          ...def,
+          ...parsed,
+          profile: { ...def.profile, ...(parsed.profile || {}) },
+          sop: {
+            ...def.sop,
+            ...(parsed.sop || {}),
+            schedules: Array.isArray(parsed.sop?.schedules) && parsed.sop.schedules.length ? parsed.sop.schedules : def.sop.schedules
+          },
+          students: Array.isArray(parsed.students) ? parsed.students : def.students,
+          developmentNotes: Array.isArray(parsed.developmentNotes) ? parsed.developmentNotes : def.developmentNotes,
+          meetings: Array.isArray(parsed.meetings) ? parsed.meetings : def.meetings,
+          lampiranD: {
+            monthlyRecap: Array.isArray(parsed.lampiranD?.monthlyRecap) ? parsed.lampiranD.monthlyRecap : def.lampiranD.monthlyRecap,
+            generalFindings: Array.isArray(parsed.lampiranD?.generalFindings) ? parsed.lampiranD.generalFindings : def.lampiranD.generalFindings,
+            recommendations: Array.isArray(parsed.lampiranD?.recommendations) ? parsed.lampiranD.recommendations : def.lampiranD.recommendations
+          },
+          documentation: Array.isArray(parsed.documentation) ? parsed.documentation : def.documentation
+        };
+      } catch (err) {
+        console.error('Gagal memuat state:', err);
+        appState = getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        console.warn('Penyimpanan lokal penuh atau dibatasi:', err);
+        showToast('Perhatian: Ukuran data/gambar besar, perubahan tetap aktif di sesi ini.', 'warning');
+      }
+      updateDashboardStats();
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-slate-950',
+        info: 'bg-slate-900 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center justify-between gap-3 transition-all duration-300`;
+      toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function openConfirmModal(title, message, onOk) {
+      confirmCallback = onOk;
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirmModal);
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      const cb = confirmCallback;
+      closeConfirmModal();
+      if (typeof cb === 'function') cb();
+    });
+
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatMultilineHTML(str) {
+      return escapeHTML(str || '').replace(/\r?\n/g, '<br />');
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabId}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabId;
+        btn.className = isActive
+          ? 'tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-sm'
+          : 'tab-btn px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-600 hover:bg-slate-100';
+      });
+
+      if (tabId === 'preview') {
+        renderF4Preview();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateDashboardStats() {
+      const studentCount = (appState.students || []).length;
+      const noteCount = (appState.developmentNotes || []).length;
+      const meetingCount = (appState.meetings || []).length;
+      const docCount = (appState.documentation || []).length;
+
+      document.getElementById('stat-students').textContent = studentCount;
+      document.getElementById('stat-notes').textContent = noteCount;
+      document.getElementById('stat-meetings').textContent = meetingCount;
+      document.getElementById('stat-docs').textContent = docCount;
+      document.getElementById('count-label-a').textContent = studentCount;
+      document.getElementById('count-label-b').textContent = noteCount;
+      document.getElementById('count-label-c').textContent = meetingCount;
+    }
+
+    function populateProfileAndSOPInputs() {
+      const p = appState.profile;
+      document.getElementById('prof-schoolName').value = p.schoolName || '';
+      document.getElementById('prof-level').value = p.level || '';
+      document.getElementById('prof-academicYear').value = p.academicYear || '';
+      document.getElementById('prof-semester').value = p.semester || 'Ganjil';
+      document.getElementById('prof-teacherName').value = p.teacherName || '';
+      document.getElementById('prof-nip').value = p.nip || '';
+      document.getElementById('prof-targetClass').value = p.targetClass || '';
+      document.getElementById('prof-reportDate').value = p.reportDate || '';
+      document.getElementById('prof-headmasterName').value = p.headmasterName || '';
+      document.getElementById('prof-headmasterNip').value = p.headmasterNip || '';
+
+      const s = appState.sop;
+      document.getElementById('sop-legalBasis').value = s.legalBasis || '';
+      document.getElementById('sop-definition').value = s.definition || '';
+      document.getElementById('sop-objectives').value = s.objectives || '';
+      document.getElementById('sop-scope').value = s.scope || '';
+      document.getElementById('sop-appointment').value = s.appointment || '';
+      document.getElementById('sop-evaluation').value = s.evaluation || '';
+      document.getElementById('sop-workloadEquivalence').value = s.workloadEquivalence || '';
+      document.getElementById('sop-closing').value = s.closing || '';
+
+      renderCoverPreviewBox();
+      renderSOPSchedulesTable();
+    }
+
+    function handleProfileChange() {
+      appState.profile = {
+        schoolName: document.getElementById('prof-schoolName').value,
+        level: document.getElementById('prof-level').value,
+        academicYear: document.getElementById('prof-academicYear').value,
+        semester: document.getElementById('prof-semester').value,
+        teacherName: document.getElementById('prof-teacherName').value,
+        nip: document.getElementById('prof-nip').value,
+        targetClass: document.getElementById('prof-targetClass').value,
+        reportDate: document.getElementById('prof-reportDate').value,
+        headmasterName: document.getElementById('prof-headmasterName').value,
+        headmasterNip: document.getElementById('prof-headmasterNip').value
+      };
+      saveState();
+      if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+        renderF4Preview();
+      }
+    }
+
+    function handleSOPChange() {
+      appState.sop = {
+        ...appState.sop,
+        legalBasis: document.getElementById('sop-legalBasis').value,
+        definition: document.getElementById('sop-definition').value,
+        objectives: document.getElementById('sop-objectives').value,
+        scope: document.getElementById('sop-scope').value,
+        appointment: document.getElementById('sop-appointment').value,
+        evaluation: document.getElementById('sop-evaluation').value,
+        workloadEquivalence: document.getElementById('sop-workloadEquivalence').value,
+        closing: document.getElementById('sop-closing').value
+      };
+      saveState();
+      if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+        renderF4Preview();
+      }
+    }
+
+    function restoreDefaultSOP() {
+      openConfirmModal(
+        'Isi Ulang SOP Standar',
+        'Teks Bab I – VIII dan tabel pelaksanaan tugas akan dikembalikan ke isi standar laporan.',
+        () => {
+          appState.sop = JSON.parse(JSON.stringify(getDefaultState().sop));
+          populateProfileAndSOPInputs();
+          saveState();
+          if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+            renderF4Preview();
+          }
+          showToast('SOP berhasil diisi ulang sesuai standar laporan.', 'success');
+        }
+      );
+    }
+
+    function renderSOPSchedulesTable() {
+      const tbody = document.getElementById('sop-schedules-tbody');
+      const schedules = appState.sop.schedules || [];
+      tbody.innerHTML = schedules.map((item, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 text-center font-bold text-slate-600">${idx + 1}</td>
+          <td class="p-2"><input type="text" value="${escapeHTML(item.activity)}" oninput="updateScheduleItem(${idx}, 'activity', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border-2 border-slate-300 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" /></td>
+          <td class="p-2"><input type="text" value="${escapeHTML(item.explanation)}" oninput="updateScheduleItem(${idx}, 'explanation', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border-2 border-slate-300 bg-white text-xs outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" /></td>
+          <td class="p-2"><input type="text" value="${escapeHTML(item.timeline)}" oninput="updateScheduleItem(${idx}, 'timeline', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border-2 border-slate-300 bg-white text-xs outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" /></td>
+        </tr>
+      `).join('');
+    }
+
+    function updateScheduleItem(index, field, value) {
+      if (!appState.sop.schedules[index]) return;
+      appState.sop.schedules[index][field] = value;
+      saveState();
+      if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+        renderF4Preview();
+      }
+    }
+
+    function renderCoverPreviewBox() {
+      const box = document.getElementById('cover-preview-box');
+      const img = document.getElementById('cover-preview-img');
+      const pdfBadge = document.getElementById('cover-pdf-badge');
+      const pdfName = document.getElementById('cover-pdf-name');
+      const label = document.getElementById('cover-filename-label');
+      const emptyHint = document.getElementById('cover-empty-hint');
+
+      if (appState.coverImage) {
+        const isPdf = appState.coverImage.startsWith('data:application/pdf') || /\.pdf$/i.test(appState.coverFileName || '');
+        if (isPdf) {
+          img.classList.add('hidden');
+          img.src = '';
+          pdfBadge.classList.remove('hidden');
+          pdfName.textContent = appState.coverFileName || 'cover.pdf';
+        } else {
+          pdfBadge.classList.add('hidden');
+          img.classList.remove('hidden');
+          img.src = appState.coverImage;
+        }
+        label.textContent = appState.coverFileName || 'cover-laporan';
+        box.classList.remove('hidden');
+        emptyHint.classList.add('hidden');
+      } else {
+        img.src = '';
+        img.classList.add('hidden');
+        pdfBadge.classList.add('hidden');
+        box.classList.add('hidden');
+        emptyHint.classList.remove('hidden');
+      }
+    }
+
+    function handleCoverUpload(file) {
+      if (!file) return;
+      const validExt = /\.(pdf|jpe?g|bmp)$/i.test(file.name);
+      const validMime = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/bmp', 'image/x-ms-bmp'].includes((file.type || '').toLowerCase());
+      if (!validExt && !validMime) {
+        showToast('Format cover harus PDF, JPG, atau BMP.', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        appState.coverImage = e.target.result;
+        appState.coverFileName = file.name;
+        renderCoverPreviewBox();
+        saveState();
+        if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+          renderF4Preview();
+        }
+        showToast(`Cover "${file.name}" berhasil diunggah ke Halaman 1.`, 'success');
+      };
+      reader.onerror = () => showToast('Gagal membaca file cover.', 'error');
+      reader.readAsDataURL(file);
+    }
+
+    function removeCoverImage() {
+      appState.coverImage = '';
+      appState.coverFileName = '';
+      document.getElementById('cover-file-input').value = '';
+      renderCoverPreviewBox();
+      saveState();
+      if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+        renderF4Preview();
+      }
+      showToast('Cover laporan dihapus.', 'info');
+    }
+
+    function renderStudentsTable() {
+      const query = (document.getElementById('search-student-input')?.value || '').trim().toLowerCase();
+      const tbody = document.getElementById('lampiran-a-tbody');
+      const list = appState.students || [];
+      const filtered = query
+        ? list.filter(s =>
+            String(s.nis || '').toLowerCase().includes(query) ||
+            String(s.nisn || '').toLowerCase().includes(query) ||
+            String(s.name || '').toLowerCase().includes(query) ||
+            String(s.className || '').toLowerCase().includes(query)
+          )
+        : list;
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">Tidak ada data murid yang cocok.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 text-center font-semibold text-slate-600">${s.no || idx + 1}</td>
+          <td class="p-2.5 font-mono text-slate-700">${escapeHTML(s.nis)}</td>
+          <td class="p-2.5 font-mono text-slate-700">${escapeHTML(s.nisn)}</td>
+          <td class="p-2.5 font-bold text-slate-900">${escapeHTML(s.name)}</td>
+          <td class="p-2.5">${escapeHTML(s.className)}</td>
+          <td class="p-2.5 text-center font-semibold">${escapeHTML(s.gender)}</td>
+          <td class="p-2.5">${escapeHTML(s.phone)}</td>
+          <td class="p-2.5 text-slate-600">${escapeHTML(s.notes)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderLampiranBTable() {
+      const query = (document.getElementById('search-note-input')?.value || '').trim().toLowerCase();
+      const container = document.getElementById('lampiran-b-cards');
+      const notes = appState.developmentNotes || [];
+      const filtered = query
+        ? notes.filter(n =>
+            String(n.studentName || '').toLowerCase().includes(query) ||
+            String(n.className || '').toLowerCase().includes(query) ||
+            (n.aspects || []).some(a =>
+              String(a.aspect || '').toLowerCase().includes(query) ||
+              String(a.description || '').toLowerCase().includes(query) ||
+              String(a.followUp || '').toLowerCase().includes(query)
+            )
+          )
+        : notes;
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-200">Belum ada lembar catatan perkembangan murid pada Lampiran B.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((note, idx) => `
+        <div class="rounded-2xl border-2 border-slate-300 overflow-hidden bg-white">
+          <div class="bg-slate-50 px-4 py-3 border-b-2 border-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md mr-2">Lembar #${idx + 1}</span>
+              <span class="text-sm font-extrabold text-slate-900">${escapeHTML(note.studentName)}</span>
+              <span class="text-xs text-slate-500 ml-2">(${escapeHTML(note.className)} &bull; ${escapeHTML(note.period)})</span>
+            </div>
+            <span class="text-xs text-slate-500">Guru Wali: <strong>${escapeHTML(note.teacherName || appState.profile.teacherName)}</strong></span>
+          </div>
+          <div class="overflow-x-auto bg-white">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-100/70 text-slate-600 font-bold border-b-2 border-slate-300">
+                <tr>
+                  <th class="p-2.5 w-10 text-center">No</th>
+                  <th class="p-2.5 w-40">Aspek Pendampingan</th>
+                  <th class="p-2.5">Deskripsi Perkembangan</th>
+                  <th class="p-2.5">Rencana Tindak Lanjut</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                ${(note.aspects || []).map((asp, aIdx) => `
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="p-2.5 text-center text-slate-500 font-semibold">${aIdx + 1}</td>
+                    <td class="p-2.5 font-bold text-slate-800">${escapeHTML(asp.aspect)}</td>
+                    <td class="p-2.5 text-slate-700">${escapeHTML(asp.description)}</td>
+                    <td class="p-2.5 text-slate-700">${escapeHTML(asp.followUp)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderMeetingsTable() {
+      const query = (document.getElementById('search-meeting-input')?.value || '').trim().toLowerCase();
+      const tbody = document.getElementById('lampiran-c-tbody');
+      const list = appState.meetings || [];
+      const filtered = query
+        ? list.filter(m =>
+            String(m.date || '').toLowerCase().includes(query) ||
+            String(m.target || '').toLowerCase().includes(query) ||
+            String(m.format || '').toLowerCase().includes(query) ||
+            String(m.topic || '').toLowerCase().includes(query) ||
+            String(m.followUp || '').toLowerCase().includes(query)
+          )
+        : list;
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Tidak ada data pertemuan yang cocok.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((m, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 text-center font-semibold text-slate-600">${m.no || idx + 1}</td>
+          <td class="p-2.5 whitespace-nowrap font-mono text-slate-700">${escapeHTML(m.date)}</td>
+          <td class="p-2.5 font-bold text-slate-900">${escapeHTML(m.target)}</td>
+          <td class="p-2.5">${escapeHTML(m.format)}</td>
+          <td class="p-2.5 text-slate-700">${escapeHTML(m.topic)}</td>
+          <td class="p-2.5 text-slate-700">${escapeHTML(m.followUp)}</td>
+          <td class="p-2.5 text-slate-600">${escapeHTML(m.notes)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderLampiranD() {
+      const d = appState.lampiranD || getDefaultState().lampiranD;
+      const monthlyBody = document.getElementById('lampiran-d-monthly-tbody');
+      const findingsList = document.getElementById('lampiran-d-findings-list');
+      const recList = document.getElementById('lampiran-d-recommendations-list');
+
+      monthlyBody.innerHTML = (d.monthlyRecap || []).map(row => `
+        <tr>
+          <td class="p-2 font-semibold text-slate-800">${escapeHTML(row.month)}</td>
+          <td class="p-2 text-center font-bold">${escapeHTML(row.count)}</td>
+          <td class="p-2 text-slate-600">${escapeHTML(row.format)}</td>
+          <td class="p-2 text-center font-semibold text-emerald-700">${escapeHTML(row.attendance)}</td>
+        </tr>
+      `).join('') || `<tr><td colspan="4" class="p-3 text-center text-slate-400">Belum ada data</td></tr>`;
+
+      findingsList.innerHTML = (d.generalFindings || []).map(item => `<li>${escapeHTML(item)}</li>`).join('') || `<li class="text-slate-400">Belum ada temuan</li>`;
+      recList.innerHTML = (d.recommendations || []).map(item => `<li>${escapeHTML(item)}</li>`).join('') || `<li class="text-slate-400">Belum ada rekomendasi</li>`;
+    }
+
+    function renderDocumentationGrid() {
+      const grid = document.getElementById('documentation-grid');
+      if (!appState.documentation || !appState.documentation.length) {
+        grid.innerHTML = `<div class="col-span-full p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-200">Belum ada foto dokumentasi. Klik "Unggah Foto Kegiatan" untuk menambahkan.</div>`;
+        return;
+      }
+
+      grid.innerHTML = appState.documentation.map((doc, idx) => {
+        const fallbackUrl = `https://placehold.co/600x400/e2e8f0/475569?text=Dokumentasi+${idx + 1}`;
+        const imgSrc = doc.imageData || fallbackUrl;
+        return `
+          <div class="rounded-2xl border-2 border-slate-300 overflow-hidden bg-white flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="relative aspect-[3/2] bg-slate-100 overflow-hidden border-b-2 border-slate-200">
+                <img src="${imgSrc}" onerror="this.src='${fallbackUrl}'" alt="${escapeHTML(doc.title)}" class="w-full h-full object-cover" />
+                <label class="cursor-pointer absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-semibold backdrop-blur">
+                  Ganti Foto
+                  <input type="file" accept="image/*" onchange="replaceDocImage(${idx}, this)" class="hidden" />
+                </label>
+              </div>
+              <div class="p-3.5 space-y-2">
+                <input type="text" value="${escapeHTML(doc.title)}" oninput="updateDocField(${idx}, 'title', this.value)" placeholder="Judul Kegiatan" class="w-full px-2.5 py-1.5 rounded-lg border-2 border-slate-300 text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <textarea rows="2" oninput="updateDocField(${idx}, 'caption', this.value)" placeholder="Keterangan foto" class="w-full px-2.5 py-1.5 rounded-lg border-2 border-slate-300 text-xs bg-white outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">${escapeHTML(doc.caption)}</textarea>
+              </div>
+            </div>
+            <div class="px-3.5 py-2 bg-slate-50 border-t-2 border-slate-200 flex justify-between items-center">
+              <span class="text-[11px] font-semibold text-slate-400">Foto #${idx + 1}</span>
+              <button type="button" onclick="deleteDocItem(${idx})" class="text-[11px] font-bold text-rose-600 hover:text-rose-700">Hapus</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateDocField(idx, field, value) {
+      if (!appState.documentation[idx]) return;
+      appState.documentation[idx][field] = value;
+      saveState();
+      if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+        renderF4Preview();
+      }
+    }
+
+    function replaceDocImage(idx, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        appState.documentation[idx].imageData = e.target.result;
+        renderDocumentationGrid();
+        saveState();
+        if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+          renderF4Preview();
+        }
+        showToast('Foto dokumentasi diperbarui.', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function deleteDocItem(idx) {
+      appState.documentation.splice(idx, 1);
+      renderDocumentationGrid();
+      saveState();
+      if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+        renderF4Preview();
+      }
+      showToast('Foto dokumentasi dihapus.', 'info');
+    }
+
+    function handleMultipleDocUpload(files) {
+      if (!files || !files.length) return;
+      Array.from(files).forEach((file) => {
+        if (!file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ');
+          appState.documentation.push({
+            title: cleanName || 'Kegiatan Pendampingan',
+            caption: 'Dokumentasi kegiatan pendampingan Guru Wali.',
+            imageData: e.target.result
+          });
+          renderDocumentationGrid();
+          saveState();
+          if (!document.getElementById('tab-preview').classList.contains('hidden')) {
+            renderF4Preview();
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+      showToast(`${files.length} foto dokumentasi diproses.`, 'success');
+    }
+
+    function normalizeKey(k) {
+      return String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function findField(row, candidates) {
+      const entries = Object.entries(row);
+      for (const cand of candidates) {
+        const target = normalizeKey(cand);
+        const exact = entries.find(([k]) => normalizeKey(k) === target);
+        if (exact && exact[1] !== undefined && exact[1] !== null && String(exact[1]).trim() !== '') {
+          return String(exact[1]).trim();
+        }
+      }
+      for (const cand of candidates) {
+        const target = normalizeKey(cand);
+        const partial = entries.find(([k]) => normalizeKey(k).includes(target));
+        if (partial && partial[1] !== undefined && partial[1] !== null && String(partial[1]).trim() !== '') {
+          return String(partial[1]).trim();
+        }
+      }
+      return '';
+    }
+
+    function readWorkbookRows(file, onSuccess) {
+      if (typeof XLSX === 'undefined') {
+        showToast('Pustaka pembaca Excel belum termuat. Periksa koneksi internet.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          onSuccess(workbook);
+        } catch (err) {
+          console.error(err);
+          showToast('Gagal membaca file Excel. Pastikan format file valid.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function downloadTemplateJadwalSOP() {
+      if (typeof XLSX === 'undefined') return;
+      const rows = (appState.sop.schedules || []).map((s, i) => ({
+        NO: i + 1,
+        KEGIATAN: s.activity,
+        PENJELASAN: s.explanation,
+        'WAKTU PELAKSANAAN': s.timeline
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Jadwal_SOP');
+      XLSX.writeFile(wb, 'Template_Pelaksanaan_Tugas_Guru_Wali.xlsx');
+    }
+
+    function handleExcelJadwalUpload(file) {
+      if (!file) return;
+      const mode = document.getElementById('import-mode-jadwal').value;
+      readWorkbookRows(file, (wb) => {
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        const mapped = rows
+          .map((r, i) => ({
+            no: Number(findField(r, ['no', 'nomor'])) || i + 1,
+            activity: findField(r, ['kegiatan', 'activity', 'uraian', 'tugas']),
+            explanation: findField(r, ['penjelasan', 'explanation', 'deskripsi', 'keterangan']),
+            timeline: findField(r, ['waktu pelaksanaan', 'waktu', 'timeline', 'jadwal', 'periode'])
+          }))
+          .filter(x => x.activity || x.explanation);
+
+        if (!mapped.length) {
+          showToast('Tidak ditemukan baris kegiatan yang valid pada file Excel.', 'warning');
+          return;
+        }
+
+        appState.sop.schedules = mode === 'append' ? [...(appState.sop.schedules || []), ...mapped] : mapped;
+        renderSOPSchedulesTable();
+        saveState();
+        showToast(`${mapped.length} baris jadwal SOP berhasil diimpor.`, 'success');
+      });
+    }
+
+    function downloadTemplateLampiranA() {
+      if (typeof XLSX === 'undefined') return;
+      const rows = (appState.students || []).map((s, i) => ({
+        NO: i + 1,
+        NIS: s.nis,
+        NISN: s.nisn,
+        'NAMA LENGKAP': s.name,
+        KELAS: s.className,
+        'L/P': s.gender,
+        'NO HP/WA': s.phone,
+        'CATATAN AWAL': s.notes
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Lampiran_A');
+      XLSX.writeFile(wb, 'Template_Lampiran_A_Identitas_Murid.xlsx');
+    }
+
+    function handleExcelLampiranA(file) {
+      if (!file) return;
+      const mode = document.querySelector('input[name="import-mode-a"]:checked')?.value || 'replace';
+      readWorkbookRows(file, (wb) => {
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        const mapped = rows
+          .map((r, i) => ({
+            no: Number(findField(r, ['no', 'nomor'])) || i + 1,
+            nis: findField(r, ['nis', 'nomor induk']),
+            nisn: findField(r, ['nisn']),
+            name: findField(r, ['nama lengkap', 'nama murid', 'nama peserta didik', 'nama']),
+            className: findField(r, ['kelas', 'rombel', 'kelas dampingan']) || appState.profile.targetClass,
+            gender: findField(r, ['lp', 'l/p', 'jenis kelamin', 'kelamin']) || 'L',
+            phone: findField(r, ['no hp/wa', 'no hp', 'wa', 'whatsapp', 'telepon', 'hp']),
+            notes: findField(r, ['catatan awal', 'catatan', 'keterangan'])
+          }))
+          .filter(s => s.name);
+
+        if (!mapped.length) {
+          showToast('Kolom nama murid tidak ditemukan pada file Excel Lampiran A.', 'warning');
+          return;
+        }
+
+        const combined = mode === 'append' ? [...(appState.students || []), ...mapped] : mapped;
+        appState.students = combined.map((s, idx) => ({ ...s, no: idx + 1 }));
+        renderStudentsTable();
+        saveState();
+        showToast(`${mapped.length} data murid Lampiran A berhasil diimpor.`, 'success');
+      });
+    }
+
+    const STANDARD_ASPECTS = ['Akademik', 'Karakter', 'Sosial-Emosional', 'Kedisiplinan', 'Potensi & Minat'];
+
+    function matchStandardAspect(rawAspect) {
+      const norm = normalizeKey(rawAspect);
+      if (norm.includes('akademik') || norm.includes('belajar') || norm.includes('nilai')) return 'Akademik';
+      if (norm.includes('karakter') || norm.includes('akhlak') || norm.includes('sikap')) return 'Karakter';
+      if (norm.includes('sosial') || norm.includes('emosi') || norm.includes('kse')) return 'Sosial-Emosional';
+      if (norm.includes('disiplin') || norm.includes('hadir') || norm.includes('absen') || norm.includes('tertib')) return 'Kedisiplinan';
+      if (norm.includes('potensi') || norm.includes('minat') || norm.includes('bakat')) return 'Potensi & Minat';
+      return rawAspect || 'Akademik';
+    }
+
+    function downloadTemplateLampiranB() {
+      if (typeof XLSX === 'undefined') return;
+      const sample = appState.developmentNotes[0] || getDefaultState().developmentNotes[0];
+      const rows = sample.aspects.map((a, idx) => ({
+        NO: idx + 1,
+        'NAMA MURID': sample.studentName,
+        KELAS: sample.className,
+        PERIODE: sample.period,
+        'ASPEK PENDAMPINGAN': a.aspect,
+        'DESKRIPSI PERKEMBANGAN': a.description,
+        'RENCANA TINDAK LANJUT': a.followUp
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Lampiran_B');
+      XLSX.writeFile(wb, 'Template_Lampiran_B_Tabel.xlsx');
+    }
+
+    function downloadTemplateGoogleFormB() {
+      if (typeof XLSX === 'undefined') return;
+      const rows = [
+        {
+          Timestamp: '2025/12/01 08:15:00',
+          'Nama Murid': 'Adinda Putri Maharani',
+          Kelas: 'X-1',
+          Periode: 'Semester Ganjil 2025/2026',
+          'Deskripsi Perkembangan Akademik': 'Nilai formatif stabil di atas KKM.',
+          'Tindak Lanjut Akademik': 'Menyusun jadwal mingguan bertahap.',
+          'Deskripsi Perkembangan Karakter': 'Jujur, sopan, dan bertanggung jawab.',
+          'Tindak Lanjut Karakter': 'Membiasakan refleksi diri tiap pekan.',
+          'Deskripsi Perkembangan Sosial-Emosional': 'Mampu mengelola tekanan saat presentasi.',
+          'Tindak Lanjut Sosial-Emosional': 'Latihan pernapasan singkat sebelum tampil.',
+          'Deskripsi Perkembangan Kedisiplinan': 'Kehadiran 98% dan atribut lengkap.',
+          'Tindak Lanjut Kedisiplinan': 'Mempertahankan konsistensi kehadiran.',
+          'Deskripsi Potensi & Minat': 'Menonjol pada public speaking dan debat.',
+          'Tindak Lanjut Potensi & Minat': 'Mengikuti lomba debat pelajar.'
+        }
+      ];
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Form Responses 1');
+      XLSX.writeFile(wb, 'Template_Respon_Google_Form_Lampiran_B.xlsx');
+    }
+
+    function parseGoogleFormWideRowB(row) {
+      const studentName = findField(row, ['nama murid', 'nama lengkap', 'nama peserta didik', 'nama']);
+      if (!studentName) return null;
+
+      const className = findField(row, ['kelas', 'rombel']) || appState.profile.targetClass;
+      const period = findField(row, ['periode', 'semester', 'tahun ajaran']) || `Semester ${appState.profile.semester} ${appState.profile.academicYear}`;
+      const entries = Object.entries(row);
+
+      const findAspectText = (aspectKeywords, kind) => {
+        for (const [key, val] of entries) {
+          const nk = normalizeKey(key);
+          if (!nk || nk === 'timestamp') continue;
+          const matchesAspect = aspectKeywords.some(kw => nk.includes(normalizeKey(kw)));
+          if (!matchesAspect) continue;
+
+          const isFollowUpKey = nk.includes('tindaklanjut') || nk.includes('rencana') || nk.includes('solusi') || nk.includes('intervensi');
+          if (kind === 'followUp' && isFollowUpKey && String(val || '').trim()) {
+            return String(val).trim();
+          }
+          if (kind === 'description' && !isFollowUpKey && String(val || '').trim()) {
+            return String(val).trim();
+          }
+        }
+        return '';
+      };
+
+      const aspectConfigs = [
+        { aspect: 'Akademik', keys: ['akademik', 'belajar', 'nilai'] },
+        { aspect: 'Karakter', keys: ['karakter', 'akhlak', 'sikap'] },
+        { aspect: 'Sosial-Emosional', keys: ['sosial', 'emosi', 'kse'] },
+        { aspect: 'Kedisiplinan', keys: ['disiplin', 'hadir', 'absen', 'tertib'] },
+        { aspect: 'Potensi & Minat', keys: ['potensi', 'minat', 'bakat'] }
+      ];
+
+      const aspects = aspectConfigs.map(cfg => ({
+        aspect: cfg.aspect,
+        description: findAspectText(cfg.keys, 'description') || '-',
+        followUp: findAspectText(cfg.keys, 'followUp') || '-'
+      }));
+
+      return {
+        studentName,
+        className,
+        period,
+        teacherName: appState.profile.teacherName,
+        aspects
+      };
+    }
+
+    function handleExcelLampiranB(file) {
+      if (!file) return;
+      const mode = document.querySelector('input[name="import-mode-b"]:checked')?.value || 'replace';
+      readWorkbookRows(file, (wb) => {
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        if (!rows.length) {
+          showToast('File Excel Lampiran B kosong.', 'warning');
+          return;
+        }
+
+        const hasAspectCol = Object.keys(rows[0]).some(k => {
+          const nk = normalizeKey(k);
+          return nk.includes('aspek') || nk.includes('deskripsiperkembangan');
+        });
+
+        let groupedNotes = [];
+        if (hasAspectCol) {
+          const mapByStudent = new Map();
+          rows.forEach(r => {
+            const studentName = findField(r, ['nama murid', 'nama lengkap', 'nama peserta didik', 'nama']);
+            if (!studentName) return;
+            const className = findField(r, ['kelas', 'rombel']) || appState.profile.targetClass;
+            const period = findField(r, ['periode', 'semester']) || `Semester ${appState.profile.semester} ${appState.profile.academicYear}`;
+            const aspectName = matchStandardAspect(findField(r, ['aspek pendampingan', 'aspek', 'bidang']));
+            const desc = findField(r, ['deskripsi perkembangan', 'deskripsi', 'catatan', 'uraian']) || '-';
+            const followUp = findField(r, ['rencana tindak lanjut', 'tindak lanjut', 'rekomendasi']) || '-';
+
+            const key = `${studentName.toLowerCase()}__${className.toLowerCase()}`;
+            if (!mapByStudent.has(key)) {
+              mapByStudent.set(key, {
+                studentName,
+                className,
+                period,
+                teacherName: appState.profile.teacherName,
+                aspects: []
+              });
+            }
+            mapByStudent.get(key).aspects.push({ aspect: aspectName, description: desc, followUp });
+          });
+
+          groupedNotes = Array.from(mapByStudent.values()).map(note => {
+            const completeAspects = STANDARD_ASPECTS.map(std => {
+              const found = note.aspects.find(a => a.aspect === std);
+              return found || { aspect: std, description: '-', followUp: '-' };
+            });
+            return { ...note, aspects: completeAspects };
+          });
+        } else {
+          groupedNotes = rows.map(parseGoogleFormWideRowB).filter(Boolean);
+        }
+
+        if (!groupedNotes.length) {
+          showToast('Tidak dapat memetakan data catatan perkembangan murid dari file tersebut.', 'warning');
+          return;
+        }
+
+        appState.developmentNotes = mode === 'append' ? [...(appState.developmentNotes || []), ...groupedNotes] : groupedNotes;
+        renderLampiranBTable();
+        saveState();
+        showToast(`${groupedNotes.length} lembar Lampiran B berhasil diimpor.`, 'success');
+      });
+    }
+
+    function downloadTemplateLampiranC() {
+      if (typeof XLSX === 'undefined') return;
+      const rows = (appState.meetings || []).map((m, i) => ({
+        NO: i + 1,
+        TANGGAL: m.date,
+        'NAMA MURID / KELOMPOK': m.target,
+        'BENTUK PERTEMUAN': m.format,
+        'TOPIK / PERMASALAHAN': m.topic,
+        'TINDAK LANJUT': m.followUp,
+        KETERANGAN: m.notes
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Lampiran_C');
+      XLSX.writeFile(wb, 'Template_Lampiran_C_Rekap_Pertemuan.xlsx');
+    }
+
+    function handleExcelLampiranC(file) {
+      if (!file) return;
+      const mode = document.querySelector('input[name="import-mode-c"]:checked')?.value || 'replace';
+      readWorkbookRows(file, (wb) => {
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        const mapped = rows
+          .map((r, i) => ({
+            no: Number(findField(r, ['no', 'nomor'])) || i + 1,
+            date: findField(r, ['tanggal', 'tgl', 'timestamp', 'hari tanggal']),
+            target: findField(r, ['nama murid / kelompok', 'nama murid', 'sasaran', 'kelompok', 'nama']),
+            format: findField(r, ['bentuk pertemuan', 'bentuk', 'jenis pertemuan', 'metode']) || 'Tatap Muka',
+            topic: findField(r, ['topik / permasalahan', 'topik', 'permasalahan', 'materi', 'bahasan']),
+            followUp: findField(r, ['tindak lanjut', 'rencana tindak lanjut', 'solusi']),
+            notes: findField(r, ['keterangan', 'catatan', 'hasil'])
+          }))
+          .filter(m => m.target || m.topic);
+
+        if (!mapped.length) {
+          showToast('Tidak ditemukan data pertemuan yang valid pada file Excel.', 'warning');
+          return;
+        }
+
+        const combined = mode === 'append' ? [...(appState.meetings || []), ...mapped] : mapped;
+        appState.meetings = combined.map((m, idx) => ({ ...m, no: idx + 1 }));
+        renderMeetingsTable();
+        saveState();
+        showToast(`${mapped.length} data pertemuan Lampiran C berhasil diimpor.`, 'success');
+      });
+    }
+
+    function downloadTemplateLampiranD() {
+      if (typeof XLSX === 'undefined') return;
+      const d = appState.lampiranD || getDefaultState().lampiranD;
+      const wb = XLSX.utils.book_new();
+
+      const wsMonthly = XLSX.utils.json_to_sheet(
+        (d.monthlyRecap || []).map(r => ({
+          BULAN: r.month,
+          'JUMLAH PERTEMUAN': r.count,
+          'FORMAT DOMINAN': r.format,
+          'TINGKAT KEHADIRAN': r.attendance
+        }))
+      );
+      XLSX.utils.book_append_sheet(wb, wsMonthly, 'Rekap_Bulanan');
+
+      const wsFindings = XLSX.utils.json_to_sheet(
+        (d.generalFindings || []).map((f, i) => ({ NO: i + 1, 'TEMUAN UMUM': f }))
+      );
+      XLSX.utils.book_append_sheet(wb, wsFindings, 'Temuan_Umum');
+
+      const wsRec = XLSX.utils.json_to_sheet(
+        (d.recommendations || []).map((rec, i) => ({ NO: i + 1, 'REKOMENDASI TINDAK LANJUT': rec }))
+      );
+      XLSX.utils.book_append_sheet(wb, wsRec, 'Rekomendasi');
+
+      XLSX.writeFile(wb, 'Template_Lampiran_D_Pelaporan_Semester.xlsx');
+    }
+
+    function handleExcelLampiranD(file) {
+      if (!file) return;
+      const mode = document.querySelector('input[name="import-mode-d"]:checked')?.value || 'replace';
+      readWorkbookRows(file, (wb) => {
+        const nextMonthly = [];
+        const nextFindings = [];
+        const nextRecs = [];
+
+        wb.SheetNames.forEach(sheetName => {
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+          rows.forEach(r => {
+            const month = findField(r, ['bulan', 'month', 'periode']);
+            const count = findField(r, ['jumlah pertemuan', 'jumlah', 'jml', 'count']);
+            if (month || count) {
+              nextMonthly.push({
+                month: month || '-',
+                count: Number(count) || 0,
+                format: findField(r, ['format dominan', 'format', 'bentuk']) || 'Kelompok & Individual',
+                attendance: findField(r, ['tingkat kehadiran', 'kehadiran', 'hadir']) || '95%'
+              });
+            }
+
+            const finding = findField(r, ['temuan umum', 'temuan', 'ringkasan temuan']);
+            if (finding) nextFindings.push(finding);
+
+            const rec = findField(r, ['rekomendasi tindak lanjut', 'rekomendasi', 'tindak lanjut']);
+            if (rec) nextRecs.push(rec);
+          });
+        });
+
+        if (!nextMonthly.length && !nextFindings.length && !nextRecs.length) {
+          showToast('Format kolom pada file Excel Lampiran D belum dikenali.', 'warning');
+          return;
+        }
+
+        const cur = appState.lampiranD || getDefaultState().lampiranD;
+        appState.lampiranD = {
+          monthlyRecap: nextMonthly.length ? (mode === 'append' ? [...cur.monthlyRecap, ...nextMonthly] : nextMonthly) : cur.monthlyRecap,
+          generalFindings: nextFindings.length ? (mode === 'append' ? [...cur.generalFindings, ...nextFindings] : nextFindings) : cur.generalFindings,
+          recommendations: nextRecs.length ? (mode === 'append' ? [...cur.recommendations, ...nextRecs] : nextRecs) : cur.recommendations
+        };
+
+        renderLampiranD();
+        saveState();
+        showToast('Data Lampiran D berhasil diperbarui dari file Excel.', 'success');
+      });
+    }
+
+    function splitNoteFollowUpAndExtra(rawFollowUp) {
+      const text = String(rawFollowUp || '').trim();
+      if (!text || text === '-') {
+        return { action: '-', extra: 'telah terlaksana' };
+      }
+      const match = text.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+      if (match) {
+        return {
+          action: match[1].trim() || '-',
+          extra: match[2].trim() || 'telah terlaksana'
+        };
+      }
+      return { action: text, extra: 'telah terlaksana' };
+    }
+
+    function renderSignatureBlock() {
+      const p = appState.profile;
+      const hasHeadmaster = Boolean((p.headmasterName || '').trim());
+      return `
+        <div style="margin-top:16px;display:flex;justify-content:${hasHeadmaster ? 'space-between' : 'flex-end'};align-items:flex-start;gap:24px;font-size:10pt;line-height:1.4;page-break-inside:avoid;">
+          ${hasHeadmaster ? `
+            <div style="width:46%;text-align:center;">
+              <p style="margin:0;">Mengetahui,</p>
+              <p style="margin:0;font-weight:700;">Kepala ${escapeHTML(p.schoolName)}</p>
+              <div style="height:52px;"></div>
+              <p style="margin:0;font-weight:700;text-decoration:underline;">${escapeHTML(p.headmasterName)}</p>
+              <p style="margin:2px 0 0 0;font-size:9pt;">NIP. ${escapeHTML(p.headmasterNip || '-')}</p>
+            </div>
+          ` : ''}
+          <div style="width:46%;text-align:center;">
+            <p style="margin:0;">Ditetapkan di ${escapeHTML(p.schoolName)}, ${escapeHTML(p.reportDate)}</p>
+            <p style="margin:0;font-weight:700;">Guru Wali</p>
+            <div style="height:52px;"></div>
+            <p style="margin:0;font-weight:700;text-decoration:underline;">${escapeHTML(p.teacherName)}</p>
+            <p style="margin:2px 0 0 0;font-size:9pt;">NIP. ${escapeHTML(p.nip || '-')}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderF4Preview() {
+      const container = document.getElementById('f4-pages-container');
+      const p = appState.profile;
+      const sop = appState.sop;
+      const pages = [];
+      let pageCounter = 0;
+
+      const wrapPage = (innerHTML, extraClass = '', showFooter = true) => {
+        pageCounter += 1;
+        const currentNo = pageCounter;
+        const footerHTML = showFooter
+          ? `<div style="position:absolute;bottom:7mm;left:15mm;right:15mm;border-top:1px solid #cbd5e1;padding-top:3px;display:flex;justify-content:space-between;font-size:8pt;color:#475569;">
+               <span>${escapeHTML(p.schoolName)} &bull; Kelas ${escapeHTML(p.targetClass)} &bull; Tahun Ajaran ${escapeHTML(p.academicYear)}</span>
+               <span>Halaman ${currentNo}</span>
+             </div>`
+          : '';
+        return `<div class="f4-page ${extraClass}">${innerHTML}${footerHTML}</div>`;
+      };
+
+      // HALAMAN 1: COVER LAPORAN (Upload Cover atau Halaman Cover Resmi Sesuai PDF)
+      if (appState.coverImage) {
+        const isPdf = appState.coverImage.startsWith('data:application/pdf') || /\.pdf$/i.test(appState.coverFileName || '');
+        const coverMediaHTML = isPdf
+          ? `<embed src="${appState.coverImage}#page=1&toolbar=0&navpanes=0&scrollbar=0" type="application/pdf" style="width:100%;height:100%;border:none;display:block;" />`
+          : `<img src="${appState.coverImage}" alt="Cover Laporan" style="width:100%;height:100%;object-fit:fill;display:block;" />`;
+
+        pages.push(wrapPage(
+          `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#ffffff;">${coverMediaHTML}</div>`,
+          'f4-cover-page',
+          false
+        ));
+      } else {
+        pages.push(wrapPage(
+          `<div style="width:100%;height:100%;position:relative;overflow:hidden;background:linear-gradient(155deg,#1e3a8a 0%,#1d4ed8 42%,#f8fafc 42.3%,#ffffff 100%);display:flex;flex-direction:column;justify-content:space-between;padding:24mm 20mm;box-sizing:border-box;">
+             <div style="color:#ffffff;">
+               <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.35);font-size:10pt;font-weight:700;letter-spacing:1.2px;margin-bottom:14px;">
+                 ${escapeHTML(p.schoolName)}
+               </div>
+               <h1 style="font-size:36pt;font-weight:900;line-height:1.08;margin:0;letter-spacing:1px;">LAPORAN<br/>GURU WALI</h1>
+               <p style="font-size:12pt;font-weight:600;margin:14px 0 0 0;color:#dbeafe;">
+                 Pendampingan Akademik, Karakter, Kompetensi &amp; Potensi Murid<br/>
+                 Kelas ${escapeHTML(p.targetClass)} &bull; Tahun Ajaran ${escapeHTML(p.academicYear)}
+               </p>
+             </div>
+
+             <div style="align-self:center;width:100%;max-width:440px;background:#ffffff;border:2px solid #1e3a8a;border-radius:16px;padding:20px 24px;box-shadow:0 12px 28px rgba(15,23,42,0.12);text-align:center;">
+               <p style="font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:#475569;margin:0 0 10px 0;">Disusun oleh :</p>
+               <p style="font-size:16pt;font-weight:800;color:#0f172a;margin:0;text-decoration:underline;">${escapeHTML(p.teacherName)}</p>
+               <p style="font-size:11.5pt;font-weight:700;color:#1e3a8a;margin:6px 0 0 0;">NIP ${escapeHTML(p.nip || '-')}</p>
+               <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:10pt;font-weight:700;color:#334155;">
+                 ${escapeHTML(p.schoolName)}<br/>
+                 <span style="font-weight:600;color:#64748b;">Tahun Ajaran ${escapeHTML(p.academicYear)}</span>
+               </div>
+             </div>
+
+             <div class="no-print" style="text-align:center;">
+               <button type="button" onclick="document.getElementById('cover-file-input').click()" style="padding:8px 16px;border-radius:10px;background:#1e3a8a;color:#ffffff;font-weight:700;font-size:9.5pt;border:none;cursor:pointer;box-shadow:0 4px 12px rgba(30,58,138,0.25);">
+                 Ganti dengan File Cover Asli (PDF / JPG / BMP)
+               </button>
+             </div>
+           </div>`,
+          'f4-cover-page',
+          false
+        ));
+      }
+
+      // HALAMAN 2: IDENTITAS SATUAN PENDIDIKAN & BAB I – V.1 (Sesuai Page 2 PDF)
+      pages.push(wrapPage(`
+        <table style="width:100%;border-collapse:collapse;font-size:10.5pt;line-height:1.45;margin-bottom:14px;border-bottom:2px solid #0f172a;padding-bottom:8px;">
+          <tbody>
+            <tr>
+              <td style="width:170px;font-weight:700;padding:2px 0;">Satuan Pendidikan</td>
+              <td style="width:14px;font-weight:700;padding:2px 0;">:</td>
+              <td style="font-weight:800;padding:2px 0;">${escapeHTML(p.schoolName)}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:700;padding:2px 0;">Jenjang</td>
+              <td style="font-weight:700;padding:2px 0;">:</td>
+              <td style="font-weight:700;padding:2px 0;">${escapeHTML(p.level)}</td>
+            </tr>
+            <tr>
+              <td style="font-weight:700;padding:2px 0 8px 0;">Tahun Ajaran</td>
+              <td style="font-weight:700;padding:2px 0 8px 0;">:</td>
+              <td style="font-weight:700;padding:2px 0 8px 0;">${escapeHTML(p.academicYear)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:10px 0 4px 0;">I. Dasar Hukum</h3>
+        <div style="font-size:10pt;line-height:1.45;padding-left:6px;">${formatMultilineHTML(sop.legalBasis)}</div>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">II. Pengertian</h3>
+        <div style="font-size:10pt;line-height:1.45;text-align:justify;">${formatMultilineHTML(sop.definition)}</div>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">III. Tujuan</h3>
+        <div style="font-size:10pt;line-height:1.45;">${formatMultilineHTML(sop.objectives)}</div>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">IV. Ruang Lingkup Tugas</h3>
+        <div style="font-size:10pt;line-height:1.45;">${formatMultilineHTML(sop.scope)}</div>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">V. Prosedur Pelaksanaan</h3>
+        <div style="font-size:10.2pt;font-weight:700;margin:2px 0 3px 0;">1. Penunjukan Guru Wali</div>
+        <div style="font-size:10pt;line-height:1.45;padding-left:14px;">${formatMultilineHTML(sop.appointment)}</div>
+      `));
+
+      // HALAMAN 3: V.2 PELAKSANAAN TUGAS & BAB VI – VIII (Sesuai Page 3 PDF)
+      const scheduleRowsHTML = (sop.schedules || []).map((item, idx) => `
+        <tr>
+          <td style="text-align:center;font-weight:700;">${idx + 1}</td>
+          <td style="font-weight:700;">${escapeHTML(item.activity)}</td>
+          <td>${escapeHTML(item.explanation)}</td>
+          <td>${escapeHTML(item.timeline)}</td>
+        </tr>
+      `).join('');
+
+      pages.push(wrapPage(`
+        <div style="font-size:10.5pt;font-weight:800;margin:0 0 6px 0;">2. Pelaksanaan Tugas</div>
+        <table class="doc-table" style="margin-bottom:14px;">
+          <thead>
+            <tr>
+              <th style="width:36px;text-align:center;">No</th>
+              <th style="width:27%;">Kegiatan</th>
+              <th>Penjelasan</th>
+              <th style="width:23%;">Waktu Pelaksanaan</th>
+            </tr>
+          </thead>
+          <tbody>${scheduleRowsHTML}</tbody>
+        </table>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">VI. Evaluasi dan Pelaporan</h3>
+        <div style="font-size:10pt;line-height:1.45;margin-bottom:8px;">${formatMultilineHTML(sop.evaluation)}</div>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">VII. Ekuivalensi Beban Kerja</h3>
+        <div style="font-size:10pt;line-height:1.45;margin-bottom:8px;">${formatMultilineHTML(sop.workloadEquivalence)}</div>
+
+        <h3 style="font-size:10.8pt;font-weight:800;margin:12px 0 4px 0;">VIII. Penutup</h3>
+        <div style="font-size:10pt;line-height:1.45;">${formatMultilineHTML(sop.closing)}</div>
+
+        ${renderSignatureBlock()}
+      `));
+
+      // HALAMAN 4: LAMPIRAN A — FORMAT IDENTITAS MURID DAMPINGAN (Sesuai Page 4 PDF)
+      const students = appState.students || [];
+      const studentsPerPage = 20;
+      const studentChunks = [];
+      for (let i = 0; i < students.length; i += studentsPerPage) {
+        studentChunks.push(students.slice(i, i + studentsPerPage));
+      }
+      if (!studentChunks.length) studentChunks.push([]);
+
+      studentChunks.forEach((chunk, cIdx) => {
+        const rowsHTML = chunk.map((s, idx) => {
+          const globalNo = cIdx * studentsPerPage + idx + 1;
+          const contactVal = s.phone && s.phone !== '-' ? s.phone : '';
+          return `
+            <tr>
+              <td style="text-align:center;font-weight:600;">${globalNo}</td>
+              <td style="text-align:center;white-space:nowrap;">${escapeHTML(s.nis)}</td>
+              <td style="white-space:nowrap;">${escapeHTML(s.nisn)}</td>
+              <td style="font-weight:700;">${escapeHTML(s.name)}</td>
+              <td style="text-align:center;">${escapeHTML(s.className)}</td>
+              <td style="text-align:center;">${escapeHTML(s.gender)}</td>
+              <td>${escapeHTML(contactVal)}</td>
+              <td>${escapeHTML(s.notes)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        pages.push(wrapPage(`
+          <div style="margin-bottom:10px;">
+            <div style="font-size:12pt;font-weight:800;letter-spacing:0.2px;">LAMPIRAN A: FORMAT IDENTITAS MURID DAMPINGAN ${studentChunks.length > 1 ? `(${cIdx + 1}/${studentChunks.length})` : ''}</div>
+            <div style="font-size:9.2pt;color:#334155;margin-top:2px;">
+              Satuan Pendidikan: <strong>${escapeHTML(p.schoolName)}</strong> &bull; Guru Wali: <strong>${escapeHTML(p.teacherName)}</strong> &bull; Kelas: <strong>${escapeHTML(p.targetClass)}</strong> &bull; Tahun Ajaran: <strong>${escapeHTML(p.academicYear)}</strong>
+            </div>
+          </div>
+
+          <table class="doc-table doc-table-sm">
+            <thead>
+              <tr>
+                <th style="width:30px;text-align:center;">NO</th>
+                <th style="width:58px;text-align:center;">NIS</th>
+                <th style="width:82px;text-align:center;">NISN</th>
+                <th>NAMA MURID</th>
+                <th style="width:48px;text-align:center;">KELAS</th>
+                <th style="width:54px;text-align:center;">JENIS KELAMIN</th>
+                <th style="width:82px;text-align:center;">KONTAK ORANG TUA</th>
+                <th style="width:110px;text-align:center;">CATATAN KHUSUS (JIKA ADA)</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHTML || `<tr><td colspan="8" style="text-align:center;padding:14px;">Belum ada data murid.</td></tr>`}</tbody>
+          </table>
+        `));
+      });
+
+      // HALAMAN 5 – 22: LAMPIRAN B — FORMAT CATATAN PERKEMBANGAN MURID (Sesuai Page 5–22 PDF)
+      const notes = appState.developmentNotes || [];
+      notes.forEach((note) => {
+        const displayStudentName = String(note.studentName || '').replace(/\s*\(Catatan Lanjutan(?:\s*\d+)?\)\s*$/i, '').trim();
+        const aspectRows = (note.aspects || []).map((asp) => {
+          const split = splitNoteFollowUpAndExtra(asp.followUp);
+          return `
+            <tr>
+              <td style="font-weight:700;width:105px;">${escapeHTML(asp.aspect)}</td>
+              <td style="padding:11px 8px;line-height:1.38;">${escapeHTML(asp.description)}</td>
+              <td style="padding:11px 8px;width:33%;line-height:1.38;">${escapeHTML(split.action)}</td>
+              <td style="padding:11px 8px;width:95px;line-height:1.35;">${escapeHTML(split.extra)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        pages.push(wrapPage(`
+          <div style="margin-bottom:10px;">
+            <div style="font-size:12pt;font-weight:800;letter-spacing:0.2px;margin-bottom:8px;">LAMPIRAN B: FORMAT CATATAN PERKEMBANGAN MURID</div>
+            <table style="width:100%;border-collapse:collapse;font-size:10pt;line-height:1.45;">
+              <tbody>
+                <tr>
+                  <td style="width:155px;font-weight:700;padding:2px 0;">Nama Murid</td>
+                  <td style="width:14px;font-weight:700;padding:2px 0;">:</td>
+                  <td style="font-weight:700;padding:2px 0;">${escapeHTML(displayStudentName)}</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:700;padding:2px 0;">Kelas</td>
+                  <td style="font-weight:700;padding:2px 0;">:</td>
+                  <td style="padding:2px 0;">${escapeHTML(note.className)}</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:700;padding:2px 0;">Periode Pemantauan</td>
+                  <td style="font-weight:700;padding:2px 0;">:</td>
+                  <td style="padding:2px 0;">${escapeHTML(note.period)}</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:700;padding:2px 0;">Guru Wali</td>
+                  <td style="font-weight:700;padding:2px 0;">:</td>
+                  <td style="padding:2px 0;">${escapeHTML(note.teacherName || p.teacherName)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th style="width:105px;text-align:center;">Aspek Pemantauan</th>
+                <th style="text-align:center;">Deskripsi Perkembangan</th>
+                <th style="width:33%;text-align:center;">Tindak Lanjut yang Dilakukan</th>
+                <th style="width:95px;text-align:center;">Keterangan Tambahan</th>
+              </tr>
+            </thead>
+            <tbody>${aspectRows}</tbody>
+          </table>
+        `));
+      });
+
+      // HALAMAN 23: LAMPIRAN C — FORMAT REKAP PERTEMUAN DENGAN MURID (Sesuai Page 23 PDF)
+      const meetings = appState.meetings || [];
+      const meetingsPerPage = 14;
+      const meetingChunks = [];
+      for (let i = 0; i < meetings.length; i += meetingsPerPage) {
+        meetingChunks.push(meetings.slice(i, i + meetingsPerPage));
+      }
+      if (!meetingChunks.length) meetingChunks.push([]);
+
+      meetingChunks.forEach((chunk, cIdx) => {
+        const rowsHTML = chunk.map((m, idx) => {
+          const globalNo = cIdx * meetingsPerPage + idx + 1;
+          return `
+            <tr>
+              <td style="text-align:center;font-weight:700;">${globalNo}</td>
+              <td style="white-space:nowrap;">${escapeHTML(m.date)}</td>
+              <td>${escapeHTML(m.target)}</td>
+              <td>${escapeHTML(m.topic)}</td>
+              <td>${formatMultilineHTML(m.followUp)}</td>
+              <td>${escapeHTML(m.notes)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        pages.push(wrapPage(`
+          <div style="margin-bottom:10px;">
+            <div style="font-size:12pt;font-weight:800;letter-spacing:0.2px;">LAMPIRAN C: FORMAT REKAP PERTEMUAN DENGAN MURID ${meetingChunks.length > 1 ? `(${cIdx + 1}/${meetingChunks.length})` : ''}</div>
+            <div style="font-size:9.2pt;color:#334155;margin-top:2px;">
+              Guru Wali: <strong>${escapeHTML(p.teacherName)}</strong> &bull; Kelas: <strong>${escapeHTML(p.targetClass)}</strong> &bull; Tahun Ajaran: <strong>${escapeHTML(p.academicYear)}</strong>
+            </div>
+          </div>
+
+          <table class="doc-table doc-table-sm">
+            <thead>
+              <tr>
+                <th style="width:34px;text-align:center;">No.</th>
+                <th style="width:98px;text-align:center;">Tanggal Pertemuan</th>
+                <th style="width:17%;text-align:center;">Nama Murid</th>
+                <th style="width:27%;text-align:center;">Topik atau Masalah yang Dibahas</th>
+                <th style="text-align:center;">Tindak Lanjut</th>
+                <th style="width:12%;text-align:center;">Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHTML || `<tr><td colspan="6" style="text-align:center;padding:14px;">Belum ada data pertemuan.</td></tr>`}</tbody>
+          </table>
+        `));
+      });
+
+      // HALAMAN 24: LAMPIRAN D — FORMAT PELAPORAN SEMESTER GURU WALI (Sesuai Page 24 PDF)
+      const d = appState.lampiranD || getDefaultState().lampiranD;
+      const monthlyRows = (d.monthlyRecap || []).map((r) => `
+        <tr>
+          <td style="font-weight:600;">${escapeHTML(r.month)}</td>
+          <td style="text-align:center;font-weight:700;">${escapeHTML(r.count)}</td>
+          <td style="text-align:center;">${escapeHTML(r.format)}</td>
+          <td style="text-align:center;font-weight:700;">${escapeHTML(r.attendance)}</td>
+        </tr>
+      `).join('');
+
+      const findingsHTML = (d.generalFindings || []).map((f, idx) => `
+        <li style="margin-bottom:3px;">${idx + 1}. ${escapeHTML(f)}</li>
+      `).join('');
+
+      const recHTML = (d.recommendations || []).map((rec, idx) => `
+        <li style="margin-bottom:3px;">${idx + 1}. ${escapeHTML(rec)}</li>
+      `).join('');
+
+      pages.push(wrapPage(`
+        <div style="margin-bottom:8px;">
+          <div style="font-size:12pt;font-weight:800;letter-spacing:0.2px;margin-bottom:6px;">LAMPIRAN D: FORMAT PELAPORAN SEMESTER GURU WALI</div>
+          <table style="width:100%;border-collapse:collapse;font-size:9.8pt;line-height:1.38;">
+            <tbody>
+              <tr>
+                <td style="width:185px;font-weight:700;padding:1.5px 0;">Nama Guru Wali</td>
+                <td style="width:12px;font-weight:700;">:</td>
+                <td style="font-weight:700;">${escapeHTML(p.teacherName)}</td>
+              </tr>
+              <tr>
+                <td style="font-weight:700;padding:1.5px 0;">Kelas/Murid Dampingan</td>
+                <td style="font-weight:700;">:</td>
+                <td>${escapeHTML(p.targetClass)} / ${students.length}</td>
+              </tr>
+              <tr>
+                <td style="font-weight:700;padding:1.5px 0;">Semester</td>
+                <td style="font-weight:700;">:</td>
+                <td>${escapeHTML(p.semester)}</td>
+              </tr>
+              <tr>
+                <td style="font-weight:700;padding:1.5px 0;">Tahun Ajaran</td>
+                <td style="font-weight:700;">:</td>
+                <td>${escapeHTML(p.academicYear)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="font-size:10pt;font-weight:800;margin:6px 0 4px 0;">1. Rekapitulasi Pertemuan</h3>
+        <table class="doc-table doc-table-sm" style="margin-bottom:8px;">
+          <thead>
+            <tr>
+              <th>Bulan</th>
+              <th style="width:130px;text-align:center;">Jumlah Pertemuan</th>
+              <th style="width:185px;text-align:center;">Format (Individu/Kelompok)</th>
+              <th style="width:145px;text-align:center;">Persentase Kehadiran</th>
+            </tr>
+          </thead>
+          <tbody>${monthlyRows || `<tr><td colspan="4" style="text-align:center;">Belum ada rekap bulanan.</td></tr>`}</tbody>
+        </table>
+
+        <h3 style="font-size:10pt;font-weight:800;margin:6px 0 2px 0;">2. Ringkasan Temuan Umum</h3>
+        <p style="font-size:9.3pt;margin:0 0 3px 0;">Hasil pemantauan dan pertemuan antara guru wali dan siswa wali antara lain :</p>
+        <ul style="list-style:none;padding:0 0 0 6px;margin:0 0 8px 0;font-size:9.2pt;line-height:1.34;">
+          ${findingsHTML || `<li>Belum ada temuan umum.</li>`}
+        </ul>
+
+        <h3 style="font-size:10pt;font-weight:800;margin:6px 0 2px 0;">3. Rekomendasi Tindak Lanjut</h3>
+        <p style="font-size:9.3pt;margin:0 0 3px 0;">Rekomendasi tindak lanjut yang disepakati antara lain :</p>
+        <ul style="list-style:none;padding:0 0 0 6px;margin:0 0 10px 0;font-size:9.2pt;line-height:1.34;">
+          ${recHTML || `<li>Belum ada rekomendasi tindak lanjut.</li>`}
+        </ul>
+
+        <div style="margin-top:8px;font-size:9.5pt;line-height:1.4;page-break-inside:avoid;">
+          <p style="margin:0 0 2px 0;font-weight:700;">Guru Wali,</p>
+          <table style="border-collapse:collapse;font-size:9.5pt;">
+            <tbody>
+              <tr>
+                <td style="width:105px;padding:1px 0;">Nama</td>
+                <td style="width:10px;">:</td>
+                <td style="font-weight:700;">${escapeHTML(p.teacherName)}</td>
+              </tr>
+              <tr>
+                <td style="padding:12px 0;">Tanda Tangan</td>
+                <td>:</td>
+                <td style="height:36px;"></td>
+              </tr>
+              <tr>
+                <td style="padding:1px 0;">Tanggal</td>
+                <td>:</td>
+                <td>${escapeHTML(p.reportDate)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `));
+
+      // HALAMAN 25: KOLASE DOKUMENTASI PENDAMPINGAN GURU WALI (Sesuai Page 25 PDF)
+      const docs = appState.documentation || [];
+      const docsPerPage = 7;
+      const docChunks = [];
+      for (let i = 0; i < docs.length; i += docsPerPage) {
+        docChunks.push(docs.slice(i, i + docsPerPage));
+      }
+      if (!docChunks.length) docChunks.push([]);
+
+      docChunks.forEach((chunk, cIdx) => {
+        const getDocCard = (idx, heightPx) => {
+          const doc = chunk[idx];
+          if (!doc) return '';
+          const globalNo = cIdx * docsPerPage + idx + 1;
+          const fallback = `https://placehold.co/600x400/e2e8f0/475569?text=Dokumentasi+${globalNo}`;
+          const src = doc.imageData || fallback;
+          return `
+            <div style="border:2px solid #991b1b;border-radius:10px;overflow:hidden;background:#ffffff;position:relative;height:${heightPx}px;">
+              <img src="${src}" onerror="this.src='${fallback}'" alt="${escapeHTML(doc.title)}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+              <div style="position:absolute;bottom:0;left:0;right:0;background:linear-gradient(to top,rgba(15,23,42,0.82),rgba(15,23,42,0));color:#ffffff;padding:12px 8px 5px 8px;font-size:8pt;font-weight:700;line-height:1.2;">
+                ${escapeHTML(doc.title)}
+              </div>
+            </div>
+          `;
+        };
+
+        pages.push(wrapPage(`
+          <div style="width:100%;height:100%;box-sizing:border-box;border-top:5px solid #7f1d1d;border-bottom:5px solid #7f1d1d;padding:8px 4px;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff;">
+            <div style="display:grid;grid-template-columns:1fr 1fr 0.92fr;gap:8px;align-items:stretch;">
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${getDocCard(0, 185)}
+                ${getDocCard(2, 185)}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${getDocCard(1, 185)}
+                <div style="height:185px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;">
+                  <div style="font-size:17pt;font-weight:900;color:#7f1d1d;letter-spacing:0.6px;line-height:1.15;">DOKUMENTASI</div>
+                  <div style="font-size:13pt;font-weight:700;color:#1e293b;margin-top:4px;">Pendampingan Guru Wali</div>
+                  <div style="font-size:9pt;color:#475569;margin-top:6px;">${escapeHTML(p.schoolName)}<br/>Kelas ${escapeHTML(p.targetClass)} &bull; ${escapeHTML(p.academicYear)}</div>
+                </div>
+              </div>
+              <div>
+                ${getDocCard(3, 378)}
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;">
+              ${getDocCard(4, 195)}
+              ${getDocCard(5, 195)}
+              ${getDocCard(6, 195)}
+            </div>
+          </div>
+        `, 'f4-doc-collage-page', false));
+      });
+
+      container.innerHTML = pages.join('');
+      document.getElementById('preview-page-count').textContent = pages.length;
+    }
+
+    function setupUploadInteractions() {
+      const coverZone = document.getElementById('cover-dropzone');
+      const coverInput = document.getElementById('cover-file-input');
+      coverZone.addEventListener('click', () => coverInput.click());
+      coverInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleCoverUpload(e.target.files[0]);
+      });
+      bindDragDrop(coverZone, (files) => files[0] && handleCoverUpload(files[0]));
+
+      const jadwalZone = document.getElementById('dropzone-jadwal');
+      const jadwalInput = document.getElementById('excel-input-jadwal');
+      jadwalZone.addEventListener('click', () => jadwalInput.click());
+      jadwalInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleExcelJadwalUpload(e.target.files[0]);
+        e.target.value = '';
+      });
+      bindDragDrop(jadwalZone, (files) => files[0] && handleExcelJadwalUpload(files[0]));
+
+      const zoneA = document.getElementById('dropzone-a');
+      const inputA = document.getElementById('excel-input-a');
+      zoneA.addEventListener('click', () => inputA.click());
+      inputA.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleExcelLampiranA(e.target.files[0]);
+        e.target.value = '';
+      });
+      bindDragDrop(zoneA, (files) => files[0] && handleExcelLampiranA(files[0]));
+
+      const zoneB = document.getElementById('dropzone-b');
+      const inputB = document.getElementById('excel-input-b');
+      zoneB.addEventListener('click', () => inputB.click());
+      inputB.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleExcelLampiranB(e.target.files[0]);
+        e.target.value = '';
+      });
+      bindDragDrop(zoneB, (files) => files[0] && handleExcelLampiranB(files[0]));
+
+      const zoneC = document.getElementById('dropzone-c');
+      const inputC = document.getElementById('excel-input-c');
+      zoneC.addEventListener('click', () => inputC.click());
+      inputC.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleExcelLampiranC(e.target.files[0]);
+        e.target.value = '';
+      });
+      bindDragDrop(zoneC, (files) => files[0] && handleExcelLampiranC(files[0]));
+
+      const zoneD = document.getElementById('dropzone-d');
+      const inputD = document.getElementById('excel-input-d');
+      zoneD.addEventListener('click', () => inputD.click());
+      inputD.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleExcelLampiranD(e.target.files[0]);
+        e.target.value = '';
+      });
+      bindDragDrop(zoneD, (files) => files[0] && handleExcelLampiranD(files[0]));
+
+      const docInput = document.getElementById('doc-photo-input');
+      docInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length) handleMultipleDocUpload(e.target.files);
+        e.target.value = '';
+      });
+    }
+
+    function bindDragDrop(element, onDropFiles) {
+      if (!element) return;
+      ['dragenter', 'dragover'].forEach(evtName => {
+        element.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          element.classList.add('ring-2', 'ring-indigo-500');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evtName => {
+        element.addEventListener(evtName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          element.classList.remove('ring-2', 'ring-indigo-500');
+        });
+      });
+      element.addEventListener('drop', (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) onDropFiles(files);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      populateProfileAndSOPInputs();
+      renderStudentsTable();
+      renderLampiranBTable();
+      renderMeetingsTable();
+      renderLampiranD();
+      renderDocumentationGrid();
+      updateDashboardStats();
+      setupUploadInteractions();
+    });
+  </script>
+</body>
+</html>
